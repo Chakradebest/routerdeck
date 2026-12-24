@@ -1,0 +1,76 @@
+import { DatabaseSync } from 'node:sqlite';
+import type { FleetDevice } from './types.ts';
+import { MODELS } from './compat.ts';
+
+export interface DeviceRow { mac: string; ip: string; name: string | null; label: string | null; first_seen: number; last_seen: number }
+export interface Notice { id: number; ts: number; severity: string; title: string; detail: string; read: number }
+export interface BackupRow { id: number; ts: number; fleet_id: string; revision: string; firmware: string; filename: string; size: number; sha256: string; note: string }
+
+export class Store {
+  readonly db: DatabaseSync;
+  constructor(path: string) {
+    this.db = new DatabaseSync(path);
+    this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=3000;
+      CREATE TABLE IF NOT EXISTS ping(ts INTEGER, target TEXT, ms REAL);
+      CREATE INDEX IF NOT EXISTS ping_ts ON ping(target, ts);
+      CREATE TABLE IF NOT EXISTS traffic(ts INTEGER PRIMARY KEY, rx_bps REAL, tx_bps REAL);
+      CREATE TABLE IF NOT EXISTS device(mac TEXT PRIMARY KEY, ip TEXT, name TEXT, label TEXT, first_seen INTEGER, last_seen INTEGER);
+      CREATE TABLE IF NOT EXISTS notice(id INTEGER PRIMARY KEY, ts INTEGER, severity TEXT, title TEXT, detail TEXT, read INTEGER DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS fleet(id TEXT PRIMARY KEY, revision TEXT DEFAULT '', ip TEXT DEFAULT '', notes TEXT DEFAULT '', detected TEXT);
+      CREATE TABLE IF NOT EXISTS backup(id INTEGER PRIMARY KEY, ts INTEGER, fleet_id TEXT, revision TEXT, firmware TEXT, filename TEXT, size INTEGER, sha256 TEXT, note TEXT, data BLOB);
+      CREATE TABLE IF NOT EXISTS setting(key TEXT PRIMARY KEY, value TEXT);
+      CREATE TABLE IF NOT EXISTS audit(ts INTEGER, action TEXT, detail TEXT);`);
+    const add = this.db.prepare('INSERT OR IGNORE INTO fleet(id) VALUES(?)');
+    for (const m of MODELS) add.run(m.id);
+  }
+  setting<T>(key: string, fallback: T): T {
+    const r = this.db.prepare('SELECT value FROM setting WHERE key=?').get(key) as { value: string } | undefined;
+    return r ? (JSON.parse(r.value) as T) : fallback;
+  }
+  setSetting(key: string, value: unknown) { this.db.prepare('INSERT OR REPLACE INTO setting VALUES(?,?)').run(key, JSON.stringify(value)); }
+  audit(action: string, detail = '') { this.db.prepare('INSERT INTO audit VALUES(?,?,?)').run(Date.now(), action, detail); }
+  audits() { return this.db.prepare('SELECT * FROM audit ORDER BY ts DESC LIMIT 50').all() as { ts: number; action: string; detail: string }[]; }
+
+  addPing(target: string, ms: number | null) { this.db.prepare('INSERT INTO ping VALUES(?,?,?)').run(Date.now(), target, ms); }
+  pings(target: string, since: number) { return this.db.prepare('SELECT ts, ms FROM ping WHERE target=? AND ts>=? ORDER BY ts').all(target, since) as { ts: number; ms: number | null }[]; }
+  addTraffic(rx: number, tx: number) { this.db.prepare('INSERT OR REPLACE INTO traffic VALUES(?,?,?)').run(Date.now(), rx, tx); }
+  traffic(since: number) { return this.db.prepare('SELECT ts, rx_bps rx, tx_bps tx FROM traffic WHERE ts>=? ORDER BY ts').all(since) as { ts: number; rx: number; tx: number }[]; }
+  prune(days: number) {
+    const cut = Date.now() - days * 86_400_000;
+    for (const t of ['ping', 'traffic']) this.db.prepare(`DELETE FROM ${t} WHERE ts<?`).run(cut);
+  }
+
+  /** Records a sighting. Returns true when this hardware address has never been seen before. */
+  seeDevice(mac: string, ip: string, online: boolean): boolean {
+    const now = Date.now();
+    const isNew = !this.db.prepare('SELECT 1 FROM device WHERE mac=?').get(mac);
+    if (isNew) this.db.prepare('INSERT INTO device VALUES(?,?,NULL,NULL,?,?)').run(mac, ip, now, now);
+    else if (online) this.db.prepare('UPDATE device SET ip=?, last_seen=? WHERE mac=?').run(ip, now, mac);
+    return isNew;
+  }
+  devices() { return this.db.prepare('SELECT * FROM device ORDER BY last_seen DESC').all() as unknown as DeviceRow[]; }
+  nameDevice(mac: string, name: string) { this.db.prepare('UPDATE device SET name=? WHERE mac=?').run(name, mac); }
+  labelDevice(mac: string, label: string) { return this.db.prepare('UPDATE device SET label=? WHERE mac=?').run(label || null, mac).changes > 0; }
+
+  notify(severity: string, title: string, detail: string) { this.db.prepare('INSERT INTO notice(ts,severity,title,detail) VALUES(?,?,?,?)').run(Date.now(), severity, title, detail); }
+  notices() { return this.db.prepare('SELECT * FROM notice ORDER BY ts DESC LIMIT 100').all() as unknown as Notice[]; }
+  readNotices() { this.db.exec('UPDATE notice SET read=1'); }
+
+  fleet(): FleetDevice[] {
+    const rows = this.db.prepare('SELECT * FROM fleet').all() as { id: string; revision: string; ip: string; notes: string; detected: string | null }[];
+    return MODELS.flatMap((m) => {
+      const r = rows.find((x) => x.id === m.id);
+      return r ? [{ id: r.id, name: m.name, revision: r.revision, ip: r.ip, notes: r.notes, detected: r.detected ? JSON.parse(r.detected) as FleetDevice['detected'] : undefined }] : [];
+    });
+  }
+  updateFleet(id: string, v: { revision: string; ip: string; notes: string }) { this.db.prepare('UPDATE fleet SET revision=?, ip=?, notes=? WHERE id=?').run(v.revision, v.ip, v.notes, id); }
+  setDetected(id: string, d: FleetDevice['detected']) { this.db.prepare('UPDATE fleet SET detected=? WHERE id=?').run(d ? JSON.stringify(d) : null, id); }
+
+  addBackup(b: Omit<BackupRow, 'id' | 'ts'>, data: Buffer) {
+    this.db.prepare('INSERT INTO backup(ts,fleet_id,revision,firmware,filename,size,sha256,note,data) VALUES(?,?,?,?,?,?,?,?,?)')
+      .run(Date.now(), b.fleet_id, b.revision, b.firmware, b.filename, b.size, b.sha256, b.note, data);
+  }
+  backups() { return this.db.prepare('SELECT id,ts,fleet_id,revision,firmware,filename,size,sha256,note FROM backup ORDER BY ts DESC').all() as unknown as BackupRow[]; }
+  backupData(id: number) { return this.db.prepare('SELECT filename, data FROM backup WHERE id=?').get(id) as { filename: string; data: Uint8Array } | undefined; }
+  deleteBackup(id: number) { return this.db.prepare('DELETE FROM backup WHERE id=?').run(id).changes > 0; }
+}

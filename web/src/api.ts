@@ -1,0 +1,17 @@
+import type { AppState } from '../../server/engine.ts';
+export type { AppState };
+export interface History { internet: { ts: number; ms: number | null }[]; gateway: { ts: number; ms: number | null }[]; traffic: { ts: number; rx: number; tx: number }[] }
+
+export async function api<T = { ok: true }>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, { method, headers: { 'x-routerdeck': '1' }, body: body === undefined ? undefined : body instanceof Blob ? body : JSON.stringify(body) });
+  } catch { throw new Error('RouterDeck is not running. Open it again from the Start menu.'); }
+  const data = await res.json() as T & { error?: string };
+  if (!res.ok) throw new Error(data.error ?? `Request failed (${res.status}).`);
+  return data;
+}
+export const bits = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} Mbps` : n >= 1e3 ? `${(n / 1e3).toFixed(0)} kbps` : `${n.toFixed(0)} bps`);
+export const millis = (n?: number | null) => (n == null ? '–' : n === 0 ? '0 ms' : `${n < 10 ? n.toFixed(1) : n.toFixed(0)} ms`);
+export const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+export const when = (t: number) => new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });

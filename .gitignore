@@ -1,0 +1,9 @@
+node_modules/
+dist/
+data/
+*.log
+*.sqlite*
+.env*
+# Router configuration backups contain Wi-Fi and admin passwords
+*.cfg
+backups/

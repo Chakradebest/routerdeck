@@ -1,0 +1,1 @@
+{ "version": "0.0.1", "configurations": [ { "name": "routerdeck", "runtimeExecutable": "node", "runtimeArgs": ["server/main.ts"], "port": 47800 } ] }
