@@ -10,12 +10,18 @@
 | Cross-site requests | Writes need a custom header |
 | Command injection | No shell. Hosts are checked against a strict pattern |
 | Accidental contact with the main router | Safety guard, see [NETWORK_ARCHITECTURE.md](NETWORK_ARCHITECTURE.md) |
-| Hostile router replies | 64 KB limit, 4 second timeout, no redirects, shown as text only |
+| Router password | Kept in memory until you disconnect or stop the app. Never written to disk, shown or logged |
+| Someone imitating a paired router | Certificate and hardware address are pinned at first connection and checked before anything is sent |
+| Router without encryption | Refused unless you allow it for a direct cable |
+| Wi-Fi and VPN keys | Never sent to the browser. Previews show "hidden" |
+| Hostile router replies | Size limits, timeouts, no redirects, shown as text only |
 
 ## Known limits
 
 - Stored router backups are **not encrypted**. The installer restricts the data folder to your Windows account. Use BitLocker to protect them if the PC is stolen.
 - The session token travels in the launch address and is visible to programs running as you.
+- The first connection to a router trusts the certificate it sees. Make it over a direct cable.
+- Automatic router backups contain passwords and keys, like any router backup.
 - The app does not detect intrusions. It announces new devices and outages.
 
 ## Outgoing connections
@@ -29,5 +35,5 @@ Nothing about your network is sent anywhere.
 ## Rules for the router phase
 
 - Management over HTTPS or SSH on the lab network, never from the internet.
-- One unique password per router, kept in Windows Credential Manager and never in the database.
+- One unique password per router.
 - Established components only: nftables, dnsmasq, hostapd, WireGuard.

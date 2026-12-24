@@ -25,6 +25,8 @@ powershell -ExecutionPolicy Bypass -File scripts\install.ps1
 
 **Settings:** `ROUTERDECK_PORT` and `ROUTERDECK_DATA` change the port and data folder when running `npm start`. The shortcut always uses port 47800.
 
+**Live router tests:** `test/router.live.test.ts` changes a router's settings, so it only runs when `ROUTERDECK_TEST_ROUTER`, `ROUTERDECK_TEST_PASSWORD` and `ROUTERDECK_TEST_MOVE` are set. Use a disposable OpenWrt system.
+
 **No Wi-Fi results:** turn on Location for desktop apps in Settings > Privacy & security > Location.
 
 ## Router firmware

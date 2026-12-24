@@ -18,6 +18,7 @@ export interface NetworkInfo {
   gateway: string; gatewayMac?: string; dns: string[]; category: string;
   firewall: { name: string; enabled: boolean }[];
 }
+export interface WiredPort { name: string; description: string; connected: boolean; address: string; gateway: string; metric: number; neighbours: { ip: string; mac: string }[] }
 export interface LanDevice {
   mac: string; ip: string; name?: string; label?: string; firstSeen: number; lastSeen: number;
   online: boolean; randomised: boolean; role: 'gateway' | 'this-pc' | 'device'; protected: boolean;
@@ -34,7 +35,7 @@ export interface Stability {
   verdict: 'excellent' | 'good' | 'unstable' | 'poor' | 'no data';
 }
 export interface FleetDevice {
-  id: string; name: string; revision: string; ip: string; notes: string;
+  id: string; name: string; revision: string; ip: string; notes: string; spare: boolean; mac?: string; fingerprint?: string;
   detected?: { model?: string; revision?: string; firmware?: string; method: string; at: number };
 }
 export interface Verdict {

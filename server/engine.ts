@@ -4,22 +4,23 @@ import { securityFindings } from './analysis/security.ts';
 import { summarise } from './analysis/stability.ts';
 import { MODELS, OPENWRT_REVIEWED, verdictFor } from './compat.ts';
 import { identify, portOpen } from './inspect.ts';
-import { assertInspectable, normaliseMac } from './safety.ts';
+import { assertInspectable, isPrivateIPv4, normaliseMac, sameRouter } from './safety.ts';
+import { Managed } from './managed.ts';
 import type { Store } from './store.ts';
-import type { AccessPoint, DnsReport, LanDevice, NetworkInfo, WifiInterface } from './types.ts';
+import type { AccessPoint, DnsReport, LanDevice, NetworkInfo, WifiInterface, WiredPort } from './types.ts';
 
 export const INTERNET_TARGET = '1.1.1.1';
 const HOUR = 3_600_000;
 
 export class Engine {
   wifi?: WifiInterface; aps: AccessPoint[] = []; apsAt = 0; wifiError?: string;
-  network?: NetworkInfo; networkError?: string; neighbours: collect.Neighbour[] = [];
+  network?: NetworkInfo; networkError?: string; neighbours: collect.Neighbour[] = []; ports: WiredPort[] = []; internetVia?: string; onMain = true;
   dns?: DnsReport; upnp?: string[]; ssdp: collect.SsdpHit[] = []; rate?: { rx: number; tx: number };
   private counter?: { alias: string; ts: number; rx: number; tx: number };
   private timers: NodeJS.Timeout[] = []; private stopTraffic?: () => void; private outage = 0;
   private busy = new Set<string>();
-  private store: Store;
-  constructor(store: Store) { this.store = store; }
+  private store: Store; readonly startedAt = Date.now(); readonly managed: Managed;
+  constructor(store: Store) { this.store = store; this.managed = new Managed(store, (ip, id) => this.guard(ip, id)); }
 
   start() {
     void this.refreshNetwork().then(() => { void this.samplePing(); void this.refreshDns(); });
@@ -28,6 +29,7 @@ export class Engine {
     every(10_000, () => this.samplePing());
     every(30_000, () => this.refreshNetwork());
     every(60_000, () => this.refreshWifi());
+    every(20_000, () => this.managed.refreshAll());
     every(10 * 60_000, () => this.refreshDns());
     every(6 * HOUR, async () => this.store.prune(30));
     this.stopTraffic = collect.watchTraffic((a, rx, tx) => this.onCounter(a, rx, tx));
@@ -67,12 +69,14 @@ export class Engine {
 
   refreshNetwork = () => this.once('network', async () => {
     try {
-      const { info, neighbours } = await collect.networkInfo();
-      this.network = info; this.neighbours = neighbours; this.networkError = info ? undefined : 'This PC has no default gateway.';
+      const v = await collect.networkInfo(this.protectedMacs()), { info, neighbours } = v;
+      this.ports = v.ports; this.internetVia = v.internetVia; this.onMain = v.onMain; this.network = info; this.neighbours = neighbours; this.networkError = info ? undefined : 'This PC has no default gateway.';
       if (!info) return;
       // The first router ever seen is taken to be the main one and stays protected.
       if (info.gatewayMac && this.protectedMacs().length === 0) this.protect(info.gatewayMac);
-      this.recordDevices(neighbours, info);
+      const main = neighbours.find((n) => n.ip === info.gateway && n.mac === info.gatewayMac)?.iface;
+      // Only the main network's devices are recorded, not those of a spare router on the cable.
+      if (this.onMain) this.recordDevices(neighbours.filter((n) => n.iface === main), info);
     } catch (e) { this.networkError = (e as Error).message; }
   });
 
@@ -104,13 +108,19 @@ export class Engine {
   protectedMacs() { return this.store.setting<string[]>('protectedMacs', []); }
   protect(mac: string) { this.store.setSetting('protectedMacs', [...new Set([...this.protectedMacs(), normaliseMac(mac)])]); this.store.audit('Protected a router', mac); }
 
+  /** Checks who really answers at an address before any connection to it. Returns its hardware address. */
+  async guard(ip: string, fleetId: string): Promise<string> {
+    const d = this.store.fleet().find((x) => x.id === fleetId);
+    if (isPrivateIPv4(ip)) await collect.ping(ip);
+    const v = await collect.networkInfo(this.protectedMacs());
+    return assertInspectable(ip, { neighbours: v.neighbours, gateways: v.gateways, protectedMacs: this.protectedMacs(), spare: d?.spare ?? false, pairedMac: d?.mac });
+  }
+
   async inspectFleet(id: string) {
     const d = this.store.fleet().find((x) => x.id === id);
     if (!d) throw new Error('Unknown device.');
     if (!d.ip) throw new Error('Enter the device\'s IP address first.');
-    await collect.ping(d.ip);
-    const { info, neighbours } = await collect.networkInfo();
-    assertInspectable(d.ip, { gateway: info?.gateway, macOf: (ip) => neighbours.find((n) => n.ip === ip)?.mac, protectedMacs: this.protectedMacs() });
+    await this.guard(d.ip, id);
     const [ssh, telnet, http, https] = await Promise.all([22, 23, 80, 443].map((p) => portOpen(d.ip, p)));
     const detected = http ? await identify(`http://${d.ip}`) : undefined;
     this.store.setDetected(id, detected);
@@ -125,7 +135,7 @@ export class Engine {
     return this.store.devices().map((d): LanDevice => ({
       mac: d.mac, ip: d.ip, name: d.name ?? undefined, label: d.label ?? undefined, firstSeen: d.first_seen, lastSeen: d.last_seen,
       online: Date.now() - d.last_seen < 10 * 60_000, randomised: (Number.parseInt(d.mac.slice(0, 2), 16) & 2) !== 0,
-      role: d.mac === n?.gatewayMac ? 'gateway' : 'device', protected: prot.includes(d.mac),
+      role: d.mac === n?.gatewayMac ? 'gateway' : 'device', protected: prot.some((p) => sameRouter(p, d.mac)),
     }));
   }
 
@@ -146,8 +156,10 @@ export class Engine {
       bands: bands.map((b) => analyseBand(b, this.aps, this.wifi, own)), dns: this.dns, rate: this.rate, devices: this.devices(), upnpScanned: this.upnp !== undefined,
       findings: securityFindings({ wifi: this.wifi, aps: this.aps, network: this.network, dns: this.dns, upnpGateways: this.upnp }),
       stability: { gateway: summarise('Router', this.store.pings('gateway', since)), internet: summarise('Internet', this.store.pings('internet', since)) },
-      fleet: this.store.fleet().map((d) => { const m = MODELS.find((x) => x.id === d.id)!; return { ...d, verdict: verdictFor(d.id, d.revision), revisions: Object.keys(m.revisions), labelHint: m.labelHint }; }),
+      fleet: this.store.fleet().map((d) => { const m = MODELS.find((x) => x.id === d.id)!; return { ...d, managed: this.managed.view(d.id), verdict: verdictFor(d.id, d.revision), revisions: Object.keys(m.revisions), labelHint: m.labelHint }; }),
       notices: this.store.notices(), backups: this.store.backups(), audit: this.store.audits(), protectedMacs: this.protectedMacs(), scanning: this.busy.has('scan'),
+      ports: this.ports, internetVia: this.internetVia, onMain: this.onMain, pending: this.managed.pending, changes: this.store.changes(), options: Managed.options,
+      health: { startedAt: this.startedAt, memoryMb: Math.round(process.memoryUsage().rss / 1048576) },
     };
   }
 }

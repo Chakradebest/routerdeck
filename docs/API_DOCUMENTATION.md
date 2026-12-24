@@ -13,13 +13,18 @@ Base address `http://127.0.0.1:47800/api`. For the dashboard's own use. All call
 | POST `/diagnose` | `{ kind: "ping" \| "dns" \| "trace", host }` |
 | PUT `/devices/:mac` | `{ label }` |
 | POST `/devices/:mac/protect` | Never inspect this device |
-| PUT `/fleet/:id` | `{ revision, ip, notes }` |
+| PUT `/fleet/:id` | `{ revision, ip, notes, spare }` |
 | POST `/fleet/:id/inspect` | Identify without a login |
+| POST `/fleet/:id/connect` | `{ password, allowHttp }`. OpenWrt only |
+| POST `/fleet/:id/disconnect`, `/forget` | End the session, or also forget the pairing |
+| POST `/fleet/:id/plan` | `{ kind, params }`. Returns a preview, sends nothing |
+| POST `/change/apply` | `{ planId }`. Starts the 90 second timer |
+| POST `/change/keep`, `/change/undo` | Decide on the pending change |
 | POST `/fleet/:id/backup?name&firmware&note` | Store a file, 4 MB at most |
 | GET, DELETE `/backups/:id` | Download or delete a stored file |
 | POST `/notices/read` | Mark notifications read |
 | POST `/shutdown` | Stop the app |
 
-Fleet ids: `r8000`, `ea6900`, `e2500`, `e900`, `pixlink`.
+Fleet ids: `r8000`, `ea6900`, `e2500`, `e900`, `pixlink`, `other`.
 
-No call changes a router.
+Change kinds: `dns-filter`, `wifi`, `guest`, `mode`, `vpn`, `close-wan`, `disable-rule`, `upnp-off`. Only `/change/apply` changes a router.

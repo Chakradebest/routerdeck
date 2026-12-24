@@ -4,9 +4,11 @@
 
 The Sercomm main router is never flashed, configured or logged in to. RouterDeck enforces this in code:
 
-- The first gateway it sees is stored as protected by hardware address.
-- The current gateway is always refused, whatever its address.
-- A device whose hardware address cannot be read is refused.
+- The first gateway it sees is stored as protected by hardware address. Neighbouring addresses of the same router are covered too.
+- The main network is recognised by that router, so a spare router on the cable is never mistaken for it.
+- Any other gateway is refused unless it is marked as a spare router.
+- A device whose hardware address is unknown, or an address used by two devices, is refused.
+- A paired router is tied to its hardware address and certificate.
 
 It still receives ordinary traffic: internet access, ping, DNS, and the multicast discovery message sent by a network scan.
 
@@ -25,13 +27,11 @@ flowchart LR
 - Never connect a lab router's LAN port to the home network while its DHCP server is on. Two DHCP servers would disrupt the home network.
 - For flashing, connect only the PC and the router, with the PC's Wi-Fi off.
 
-## Operating modes, once a router is managed
+## Operating modes
 
-| Mode | R8000 on OpenWrt | EA6900 v1.x, E2500 v1–v3 on FreshTomato | Notes |
-|---|---|---|---|
-| Router, access point, switch | Expected | Expected | |
-| Guest network | Expected | Expected | Needs firewall isolation test |
-| Wireless bridge, repeater | To be tested | Listed by FreshTomato | Halves throughput on one radio |
-| Mesh (802.11s) | Unlikely with this driver | No | Do not plan on it |
-
-"Expected" is not tested. Nothing is offered in the app until it has been tested on the device.
+| Mode | Status |
+|---|---|
+| Router, access point, switch | Built, tested on a virtual OpenWrt router |
+| Guest network | Built and tested the same way. Guests are kept from the spare router's own network, but not from a main network upstream of it |
+| Repeater, wireless bridge | Not built. Depends on each radio driver |
+| Mesh | Not planned with these radios |

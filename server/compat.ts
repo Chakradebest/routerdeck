@@ -34,7 +34,7 @@ export const MODELS: Model[] = [
     },
   },
   {
-    id: 'e2500', name: 'Cisco Linksys E2500', match: /E2500/i, labelHint: 'Underside label, next to the model number: V1, V2, V2.1, V3 or V4.',
+    id: 'e2500', name: 'Cisco Linksys E2500', match: /E2500|E5400/i, labelHint: 'Underside label, next to the model number: V1, V2, V2.1, V3 or V4.',
     unknown: 'v1 to v3 are Broadcom and v4 is MediaTek. This decides everything.',
     revisions: {
       v1: e2500Broadcom, v2: e2500Broadcom, 'v2.1': e2500Broadcom, v3: { ...e2500Broadcom, summary: `${e2500Broadcom.summary} v3 has 16 MB flash, twice that of v1 and v2.` },
@@ -58,6 +58,10 @@ export const MODELS: Model[] = [
       'LV-WR09': { status: 'vendor-only', firmware: 'No verified alternative', summary: 'MediaTek MT7628KN with only 8 MB RAM, far below what current OpenWrt needs.', wifi: 'Stock only', recovery: 'Unknown', sources: ['https://techinfodepot.shoutwiki.com/wiki/PIX-LINK_LV-WR09_v1'] },
       Other: { status: 'unknown', firmware: 'Keep stock firmware', summary: 'Record the exact model in the notes so it can be researched.', wifi: 'Unknown', recovery: 'Unknown', sources: ['https://techinfodepot.shoutwiki.com/wiki/PIX-LINK'] },
     },
+  },
+  {
+    id: 'other', name: 'Other OpenWrt router', match: /./, labelHint: 'For any other spare router that already runs OpenWrt.',
+    unknown: 'Can be managed once it runs OpenWrt. Check its support on openwrt.org first.', revisions: {},
   },
 ];
 

@@ -11,10 +11,10 @@ const quality = { excellent: 'good', good: 'good', unstable: 'warning', poor: 'c
 
 function useHistory(hours: number, tick: number) {
   const [h, setH] = useState<History>();
-  useEffect(() => { let live = true; void api<History>(`/history?hours=${hours}`).then((v) => { if (live) setH(v); }).catch(() => undefined); return () => { live = false; }; }, [hours, Math.floor(tick / 10_000)]);
+  useEffect(() => { let live = true; void api<History>(`/history?hours=${hours}`).then((v) => { if (live) setH(v); }).catch(() => undefined); return () => { live = false; }; }, [hours, Math.floor(tick / (hours > 24 ? 300_000 : 10_000))]);
   return h;
 }
-const latency = (name: string, pts?: History['internet']) => [{ name, color: 'var(--s1)', points: (pts ?? []).map((p) => ({ ts: p.ts, v: p.ms })) }];
+const latency = (name: string, pts?: History['internet']) => [{ name, color: 'var(--s1)', points: (pts ?? []).map((p) => ({ ts: p.ts, v: p.ms, lost: p.lost })) }];
 const traffic = (h?: History) => [
   { name: 'Download', color: 'var(--s1)', points: (h?.traffic ?? []).map((p) => ({ ts: p.ts, v: p.rx })) },
   { name: 'Upload', color: 'var(--s2)', points: (h?.traffic ?? []).map((p) => ({ ts: p.ts, v: p.tx })) },
@@ -22,11 +22,13 @@ const traffic = (h?: History) => [
 const Findings = ({ list }: { list: AppState['findings'] }) => <ul className="findings">{list.map((f) => <li key={f.id}><Status level={f.severity} /><div><b>{f.title}</b><p>{f.evidence}</p>{f.advice && <p className="advice">{f.advice}</p>}</div></li>)}</ul>;
 
 export function Overview({ s, go }: PageProps) {
+  const hijacked = s.onMain && s.internetVia !== undefined && s.network !== undefined && s.internetVia !== s.network.interfaceAlias;
   const h = useHistory(1, s.now);
   const net = s.stability.internet, issues = s.findings.filter((f) => f.severity === 'critical' || f.severity === 'warning');
   const last = h?.internet.at(-1);
   const headline = s.networkError ? 'Not connected to a network' : last?.ms === null ? 'The internet did not answer the last check' : net.verdict === 'poor' || net.verdict === 'unstable' ? 'Connected, but the connection is unsteady' : issues.length ? `Online, with ${issues.length} thing${issues.length > 1 ? 's' : ''} to review` : net.verdict === 'no data' ? 'Online, still measuring' : 'Online and steady';
   return <>
+    {hijacked && <div className="banner bad" role="alert"><p>This PC now sends internet traffic to the router on {s.internetVia}. If that router has no internet, this PC is offline.</p><button onClick={() => go('connect')}>How to fix it</button></div>}
     <div className="hero"><div><h1>{headline}</h1><p>{s.networkError ?? `${s.network?.interfaceAlias ?? 'Network'}${s.wifi?.ssid ? `, ${s.wifi.ssid}` : ''}. Main router at ${s.network?.gateway ?? 'unknown'}, protected from changes.`}</p></div><Status level={quality[net.verdict]}>{net.verdict === 'no data' ? 'Measuring' : `${net.verdict[0]!.toUpperCase()}${net.verdict.slice(1)} connection`}</Status></div>
     <div className="stats">
       <Stat label="Internet delay" value={millis(net.avgMs)} note={net.verdict === 'no data' ? 'Measuring' : `${net.lossPct.toFixed(1)}% lost in the last hour`} />
@@ -125,7 +127,7 @@ export function Diagnostics() {
 
 const VERDICT: Record<Fleet['verdict']['status'], ['good' | 'warning' | 'critical' | 'info', string]> = { supported: ['good', 'Supported'], experimental: ['warning', 'Experimental'], eol: ['warning', 'Limited, ended upstream'], 'vendor-only': ['critical', 'Stock firmware only'], unsupported: ['critical', 'Unsupported'], unknown: ['info', 'Verification needed'] };
 function FleetCard({ f, reload }: { f: Fleet; reload: () => Promise<void> }) {
-  const [v, setV] = useState({ revision: f.revision, ip: f.ip, notes: f.notes });
+  const [v, setV] = useState({ revision: f.revision, ip: f.ip, notes: f.notes, spare: f.spare });
   const [ports, setPorts] = useState<string>();
   const [level, label] = VERDICT[f.verdict.status];
   const save = async () => { await api(`/fleet/${f.id}`, 'PUT', v); await reload(); };
@@ -139,10 +141,11 @@ function FleetCard({ f, reload }: { f: Fleet; reload: () => Promise<void> }) {
   return <Card title={f.name} sub={f.labelHint} action={<Status level={level}>{label}</Status>}>
     <p>{f.verdict.summary}</p>
     <dl><dt>Firmware</dt><dd>{f.verdict.firmware}</dd><dt>Wi-Fi</dt><dd>{f.verdict.wifi}</dd><dt>Recovery</dt><dd>{f.verdict.recovery}</dd>{f.detected && <><dt>Device says</dt><dd>{[f.detected.model, f.detected.revision && `revision ${f.detected.revision}`, f.detected.firmware].filter(Boolean).join(', ')} <small>({f.detected.method})</small></dd></>}</dl>
-    <div className="form"><label className="field">Revision on the label<select value={v.revision} onChange={(e) => setV({ ...v, revision: e.target.value })}><option value="">Not verified</option>{f.revisions.map((r) => <option key={r}>{r}</option>)}</select></label>
+    <div className="form"><label className="field">Revision on the label<select value={v.revision} disabled={f.revisions.length === 0} onChange={(e) => setV({ ...v, revision: e.target.value })}><option value="">Not verified</option>{f.revisions.map((r) => <option key={r}>{r}</option>)}</select></label>
       <label className="field">IP address<input value={v.ip} placeholder="192.168.x.x" onChange={(e) => setV({ ...v, ip: e.target.value })} /></label>
       <label className="field full">Notes<input value={v.notes} placeholder="Serial label, firmware version, power adapter" onChange={(e) => setV({ ...v, notes: e.target.value })} /></label></div>
-    <div className="buttons"><Action kind="primary" run={save} done="Saved">Save</Action><Action run={inspect}>Inspect without login</Action></div>
+    <label className="check"><input type="checkbox" checked={v.spare} onChange={(e) => setV({ ...v, spare: e.target.checked })} />This is a spare router, not my main one</label>
+    <div className="buttons"><Action kind="primary" run={save} done="Saved">Save</Action><Action run={inspect}>Inspect without login</Action>{f.mac && <Action run={async () => { await api(`/fleet/${f.id}/forget`, 'POST'); await reload(); }} done="Forgotten">Forget pairing</Action>}</div>
     {ports && <p className="note">{ports}</p>}
     {f.verdict.sources.length > 0 && <p className="note">Sources: {f.verdict.sources.map((u, i) => <a key={u} href={u} target="_blank" rel="noreferrer">{i > 0 && ' '}{new URL(u).hostname}</a>)}</p>}
   </Card>;
@@ -168,9 +171,6 @@ export function Backups({ s, reload }: PageProps) {
   </>;
 }
 
-const LOCKED = [['Routing', 'Needs a router running OpenWrt or FreshTomato'], ['DHCP and local DNS', 'Needs a managed router'], ['Firewall rules', 'Needs a managed router'], ['Bandwidth limits and per-device traffic', 'Needs a managed router that carries the traffic'], ['VPN', 'Needs a managed router. WireGuard is planned for the R8000 first'], ['Operating mode', 'Needs a managed router and a tested rollback'], ['Guest Wi-Fi', 'Needs a managed router with working radio drivers'], ['Router CPU and memory', 'Needs a managed router']];
-export const Controls = () => <Card title="Router controls" sub="Not available yet. None of your routers is managed by RouterDeck." wide><ul className="rows">{LOCKED.map(([a, b]) => <li key={a}><b>{a}</b><span>{b}</span></li>)}</ul></Card>;
-
 export function Notices({ s, reload }: PageProps) {
   return <Card title="Notifications" wide action={<Action run={async () => { await api('/notices/read', 'POST'); await reload(); }}>Mark all read</Action>}>{s.notices.length === 0 ? <p className="empty">Nothing yet. New devices and outages appear here.</p> : <ul className="findings">{s.notices.map((n) => <li key={n.id} className={n.read ? 'read' : ''}><Status level={n.severity as 'info'} /><div><b>{n.title}</b><p>{n.detail}</p><p>{when(n.ts)}</p></div></li>)}</ul>}</Card>;
 }
@@ -181,7 +181,7 @@ export function SettingsPage({ s, theme, setTheme }: PageProps & { theme: string
     <Card title="Appearance"><div className="range" role="group" aria-label="Theme">{['dark', 'light'].map((t) => <button key={t} aria-pressed={theme === t} onClick={() => setTheme(t)}>{t === 'dark' ? 'Dark' : 'Light'}</button>)}</div></Card>
     <Card title="Reports" sub="A Markdown summary of everything measured."><div className="buttons"><a className="button" href="/api/report?redact=1" download><ShieldCheck size={15} aria-hidden />Shareable, names removed</a><a className="button" href="/api/report" download><Download size={15} aria-hidden />Full report</a></div></Card>
     <Card title="Protected routers" sub="RouterDeck refuses to open their management pages."><ul className="rows">{s.protectedMacs.map((m) => <li key={m}><ShieldCheck size={18} aria-hidden /><b className="mono">{m}</b><span>{m === s.network?.gatewayMac ? 'Current main router' : ''}</span></li>)}</ul></Card>
-    <Card title="Background monitoring" sub="Checks keep running after you close this window, until you stop them here.">{ask ? <div className="buttons"><Action kind="danger" run={() => api('/shutdown', 'POST')} done="Stopped. You can close this window.">Stop RouterDeck</Action><button onClick={() => setAsk(false)}>Keep running</button></div> : <button onClick={() => setAsk(true)}>Stop monitoring</button>}</Card>
+    <Card title="Background monitoring" sub={`Running since ${when(s.health.startedAt)}, using ${s.health.memoryMb} MB. Checks continue after you close this window, until you stop them here.`}>{ask ? <div className="buttons"><Action kind="danger" run={() => api('/shutdown', 'POST')} done="Stopped. You can close this window.">Stop RouterDeck</Action><button onClick={() => setAsk(false)}>Keep running</button></div> : <button onClick={() => setAsk(true)}>Stop monitoring</button>}</Card>
     <Card title="Activity log" wide><ul className="rows">{s.audit.slice(0, 15).map((a) => <li key={a.ts + a.action}><b>{a.action}</b><span>{a.detail} · {when(a.ts)}</span></li>)}</ul></Card>
   </div>;
 }

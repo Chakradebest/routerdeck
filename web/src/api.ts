@@ -1,6 +1,6 @@
 import type { AppState } from '../../server/engine.ts';
 export type { AppState };
-export interface History { internet: { ts: number; ms: number | null }[]; gateway: { ts: number; ms: number | null }[]; traffic: { ts: number; rx: number; tx: number }[] }
+export interface History { internet: { ts: number; ms: number | null; lost: number }[]; gateway: { ts: number; ms: number | null; lost: number }[]; traffic: { ts: number; rx: number; tx: number }[] }
 
 export async function api<T = { ok: true }>(path: string, method = 'GET', body?: unknown): Promise<T> {
   let res: Response;

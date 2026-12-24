@@ -4,8 +4,8 @@ import { Resolver } from 'node:dns/promises';
 import { randomBytes } from 'node:crypto';
 import { powershellJson, run } from './platform/exec.ts';
 import { parseInterfaces, parseNetworks } from './analysis/netsh.ts';
-import { assertHost, normaliseMac } from './safety.ts';
-import type { AccessPoint, DnsReport, NetworkInfo, WifiInterface } from './types.ts';
+import { assertHost, normaliseMac, sameRouter } from './safety.ts';
+import type { AccessPoint, DnsReport, NetworkInfo, WifiInterface, WiredPort } from './types.ts';
 
 export async function wifiInterface(): Promise<WifiInterface | undefined> {
   const { stdout } = await run('netsh', ['wlan', 'show', 'interfaces']);
@@ -24,38 +24,52 @@ export async function scanWifi(): Promise<AccessPoint[]> {
   return aps;
 }
 
-export interface Neighbour { ip: string; mac: string; online: boolean }
+export interface Neighbour { ip: string; mac: string; online: boolean; iface: number }
+export interface NetworkView { info?: NetworkInfo; neighbours: Neighbour[]; gateways: string[]; ports: WiredPort[]; internetVia?: string; onMain: boolean }
 
-export async function networkInfo(): Promise<{ info?: NetworkInfo; neighbours: Neighbour[] }> {
-  type Raw = {
-    cfg: { alias: string; index: number; desc: string; ip: string; prefix: number; gw: string; dns: string[]; category: string } | null;
-    fw: { name: string; enabled: boolean }[]; neigh: { ip: string; mac: string; state: string }[];
+interface RawNetwork {
+  routes: { alias: string; index: number; gw: string; metric: number }[];
+  ips: { index: number; ip: string; prefix: number }[]; dns: { index: number; servers: string[] }[];
+  adapters: { name: string; index: number; desc: string; up: boolean; wired: boolean; metric: number }[];
+  profiles: { index: number; category: string }[]; fw: { name: string; enabled: boolean }[]; neigh: { index: number; ip: string; mac: string; state: string }[];
+}
+
+/** Picks the main network by its protected router, so a spare router on the cable is never mistaken for it. */
+export function interpretNetwork(raw: RawNetwork, protectedMacs: string[]): NetworkView {
+  const neighbours = raw.neigh.map((n) => ({ ip: n.ip, mac: normaliseMac(n.mac), online: n.state !== 'Stale', iface: n.index }));
+  const routes = [...raw.routes].sort((a, b) => a.metric - b.metric);
+  const gwMac = (r: { gw: string; index: number }) => neighbours.find((n) => n.ip === r.gw && n.iface === r.index)?.mac;
+  const main = routes.find((r) => protectedMacs.some((p) => sameRouter(p, gwMac(r) ?? '')));
+  const chosen = main ?? routes[0];
+  const ports = raw.adapters.filter((a) => a.wired).map((a): WiredPort => ({
+    name: a.name, description: a.desc, connected: a.up, metric: a.metric, address: a.up ? raw.ips.find((i) => i.index === a.index)?.ip ?? '' : '',
+    gateway: a.up ? routes.find((r) => r.index === a.index)?.gw ?? '' : '', neighbours: a.up ? neighbours.filter((n) => n.iface === a.index).map(({ ip, mac }) => ({ ip, mac })) : [],
+  }));
+  const view: NetworkView = { neighbours, ports, gateways: routes.map((r) => r.gw), internetVia: routes[0]?.alias, onMain: main !== undefined || protectedMacs.length === 0 };
+  if (!chosen) return view;
+  const ip = raw.ips.find((i) => i.index === chosen.index), adapter = raw.adapters.find((a) => a.index === chosen.index);
+  view.info = {
+    interfaceAlias: chosen.alias, interfaceDescription: adapter?.desc ?? '', ipv4: ip?.ip ?? '', prefix: ip?.prefix ?? 32, gateway: chosen.gw, gatewayMac: gwMac(chosen),
+    dns: raw.dns.find((d) => d.index === chosen.index)?.servers ?? [], category: raw.profiles.find((p) => p.index === chosen.index)?.category ?? '', firewall: raw.fw,
   };
-  const raw = await powershellJson<Raw>(`
-    $route = Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Sort-Object { $_.RouteMetric + $_.InterfaceMetric } | Select-Object -First 1
-    $cfg = $null; $neigh = @()
-    if ($route) {
-      $i = $route.InterfaceIndex; $a = Get-NetAdapter -InterfaceIndex $i -ErrorAction SilentlyContinue
-      $ip = Get-NetIPAddress -InterfaceIndex $i -AddressFamily IPv4 | Select-Object -First 1
-      $p = Get-NetConnectionProfile -InterfaceIndex $i -ErrorAction SilentlyContinue
-      $cfg = @{ alias=$route.InterfaceAlias; index=$i; desc="$($a.InterfaceDescription)"; ip=$ip.IPAddress; prefix=[int]$ip.PrefixLength; gw=$route.NextHop
-        dns=@((Get-DnsClientServerAddress -InterfaceIndex $i -AddressFamily IPv4).ServerAddresses); category="$($p.NetworkCategory)" }
-      $neigh = @(Get-NetNeighbor -InterfaceIndex $i -AddressFamily IPv4 -ErrorAction SilentlyContinue |
-        Where-Object { $_.LinkLayerAddress -and $_.LinkLayerAddress -notmatch '^(00-00-00|FF-FF-FF|01-00-5E)' -and $_.State -ne 'Unreachable' } |
-        ForEach-Object { @{ ip=$_.IPAddress; mac=$_.LinkLayerAddress; state="$($_.State)" } })
-    }
-    $fw = @(Get-NetFirewallProfile | ForEach-Object { @{ name="$($_.Name)"; enabled=($_.Enabled -eq 'True') } })
-    @{ cfg=$cfg; fw=$fw; neigh=$neigh } | ConvertTo-Json -Depth 5 -Compress`);
-  const neighbours = raw.neigh.map((n) => ({ ip: n.ip, mac: normaliseMac(n.mac), online: n.state !== 'Stale' }));
-  if (!raw.cfg) return { neighbours };
-  const c = raw.cfg;
-  return {
-    neighbours,
-    info: {
-      interfaceAlias: c.alias, interfaceDescription: c.desc, ipv4: c.ip, prefix: c.prefix, gateway: c.gw, dns: c.dns, category: c.category,
-      gatewayMac: neighbours.find((n) => n.ip === c.gw)?.mac, firewall: raw.fw,
-    },
-  };
+  view.neighbours = neighbours;
+  return view;
+}
+
+export async function networkInfo(protectedMacs: string[]): Promise<NetworkView> {
+  return interpretNetwork(await powershellJson<RawNetwork>(`
+    $m = @{}; Get-NetIPInterface -AddressFamily IPv4 | ForEach-Object { $m[[int]$_.ifIndex] = [int]$_.InterfaceMetric }
+    @{
+      routes=@(Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Where-Object { $_.NextHop -ne '0.0.0.0' } | ForEach-Object { @{ alias=$_.InterfaceAlias; index=[int]$_.ifIndex; gw=$_.NextHop; metric=[int]$_.RouteMetric + $m[[int]$_.ifIndex] } })
+      ips=@(Get-NetIPAddress -AddressFamily IPv4 | ForEach-Object { @{ index=[int]$_.InterfaceIndex; ip=$_.IPAddress; prefix=[int]$_.PrefixLength } })
+      dns=@(Get-DnsClientServerAddress -AddressFamily IPv4 | ForEach-Object { @{ index=[int]$_.InterfaceIndex; servers=@($_.ServerAddresses) } })
+      adapters=@(Get-NetAdapter | ForEach-Object { @{ name=$_.Name; index=[int]$_.ifIndex; desc="$($_.InterfaceDescription)"; up=($_.Status -eq 'Up'); wired=($_.HardwareInterface -and "$($_.PhysicalMediaType)" -eq '802.3'); metric=$m[[int]$_.ifIndex] } })
+      profiles=@(Get-NetConnectionProfile -ErrorAction SilentlyContinue | ForEach-Object { @{ index=[int]$_.InterfaceIndex; category="$($_.NetworkCategory)" } })
+      fw=@(Get-NetFirewallProfile | ForEach-Object { @{ name="$($_.Name)"; enabled=($_.Enabled -eq 'True') } })
+      neigh=@(Get-NetNeighbor -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+        Where-Object { $_.LinkLayerAddress -and $_.LinkLayerAddress -notmatch '^(00-00-00|FF-FF-FF|01-00-5E)' -and $_.State -notin 'Unreachable','Incomplete' } |
+        ForEach-Object { @{ index=[int]$_.InterfaceIndex; ip=$_.IPAddress; mac=$_.LinkLayerAddress; state="$($_.State)" } })
+    } | ConvertTo-Json -Depth 5 -Compress`), protectedMacs);
 }
 
 /** Requires a TTL because Windows ping exits 0 for "Destination host unreachable". */

@@ -1,15 +1,16 @@
 import { StrictMode, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Activity, Archive, Bell, Gauge, Globe, LayoutDashboard, Network, Router, Settings, ShieldCheck, SlidersHorizontal, Stethoscope, Users, Wifi as WifiIcon } from 'lucide-react';
+import { Activity, Archive, Bell, Gauge, Globe, LayoutDashboard, Network, Plug, Router, Settings, ShieldCheck, SlidersHorizontal, Stethoscope, Users, Wifi as WifiIcon } from 'lucide-react';
 import { api, type AppState } from './api.ts';
 import * as P from './pages.tsx';
+import { ConnectPage, ControlsPage, PendingBar } from './controls.tsx';
 import './styles.css';
 
 const NAV = [
   ['overview', 'Overview', LayoutDashboard], ['map', 'Network map', Network], ['devices', 'Devices', Users], ['wifi', 'Wi-Fi', WifiIcon], ['internet', 'Internet', Globe], ['bandwidth', 'Bandwidth', Activity],
-  ['security', 'Security', ShieldCheck], ['diagnostics', 'Diagnostics', Stethoscope], ['fleet', 'Routers', Router], ['backups', 'Backups', Archive], ['controls', 'Router controls', SlidersHorizontal], ['notices', 'Notifications', Bell], ['settings', 'Settings', Settings],
+  ['security', 'Security', ShieldCheck], ['diagnostics', 'Diagnostics', Stethoscope], ['connect', 'Connect a router', Plug], ['fleet', 'Routers', Router], ['controls', 'Router controls', SlidersHorizontal], ['backups', 'Backups', Archive], ['notices', 'Notifications', Bell], ['settings', 'Settings', Settings],
 ] as const;
-const PAGES: Record<string, (p: P.PageProps) => React.ReactNode> = { overview: P.Overview, map: P.MapPage, devices: P.Devices, wifi: P.Wifi, internet: P.Internet, bandwidth: P.Bandwidth, security: P.Security, diagnostics: P.Diagnostics, fleet: P.FleetPage, backups: P.Backups, controls: P.Controls, notices: P.Notices };
+const PAGES: Record<string, (p: P.PageProps) => React.ReactNode> = { overview: P.Overview, map: P.MapPage, devices: P.Devices, wifi: P.Wifi, internet: P.Internet, bandwidth: P.Bandwidth, security: P.Security, diagnostics: P.Diagnostics, fleet: P.FleetPage, backups: P.Backups, connect: ConnectPage, controls: ControlsPage, notices: P.Notices };
 
 function App() {
   const [s, setS] = useState<AppState>();
@@ -26,6 +27,7 @@ function App() {
   return <>
     <nav aria-label="Main"><div className="brand"><Gauge size={21} aria-hidden /><span>RouterDeck</span></div>{NAV.map(([id, label, Icon]) => <a key={id} href={`#${id}`} aria-current={page === id ? 'page' : undefined}><Icon size={17} aria-hidden /><span>{label}</span>{id === 'notices' && unread > 0 && <em>{unread}</em>}</a>)}</nav>
     <main>{page !== 'overview' && <h1>{NAV.find(([id]) => id === page)?.[1] ?? 'Not found'}</h1>}
+      {s && <PendingBar s={s} reload={reload} />}
       {error && <div className="banner bad" role="alert">{error}</div>}
       {!s ? !error && <p className="empty">Reading your network…</p> : page === 'settings' ? <P.SettingsPage s={s} reload={reload} go={go} theme={theme} setTheme={setTheme} /> : Page ? <Page s={s} reload={reload} go={go} /> : <p className="empty">This page does not exist.</p>}
     </main></>;

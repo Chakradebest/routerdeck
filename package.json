@@ -1,8 +1,8 @@
 {
   "name": "routerdeck",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Read-only router inspection, Wi-Fi analysis and network monitoring for Windows",
+  "description": "Network monitor and OpenWrt router manager for Windows, with confirmed and self-undoing changes",
   "type": "module",
   "engines": {
     "node": ">=24"

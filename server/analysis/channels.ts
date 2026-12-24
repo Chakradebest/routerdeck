@@ -1,3 +1,4 @@
+import { sameRouter } from '../safety.ts';
 import type { AccessPoint, BandAnalysis, ChannelScore, WifiInterface } from '../types.ts';
 
 /** 80 MHz blocks. DFS blocks share spectrum with radar, so access points may have to leave them. */
@@ -22,13 +23,6 @@ export function overlap(band: string, a: number, b: number): number {
 
 /** Signal % maps linearly to -100..-50 dBm. Load grows with received amplitude, so strong neighbours dominate. */
 const weight = (signalPct: number) => 10 ** ((signalPct - 100) / 40);
-
-/** Routers number their radios next to their LAN address, sometimes with the "locally administered" bit set. */
-function sameRouter(bssid: string, routerMac: string): boolean {
-  const p = (m: string) => m.split(':').map((x) => Number.parseInt(x, 16));
-  const a = p(bssid), b = p(routerMac);
-  return a.length === 6 && b.length === 6 && (a[0]! & 0xfd) === (b[0]! & 0xfd) && [1, 2, 3, 4].every((i) => a[i] === b[i]) && Math.abs(a[5]! - b[5]!) <= 15;
-}
 
 /** Network names that belong to this home: the connected one plus every name the main router itself broadcasts. */
 export function ownNetworks(aps: AccessPoint[], wifi?: WifiInterface, gatewayMac?: string): Set<string> {

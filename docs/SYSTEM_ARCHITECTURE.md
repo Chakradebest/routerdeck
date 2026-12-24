@@ -7,13 +7,12 @@ flowchart TB
   ENG --> DB[(SQLite)]
   ENG --> PC[PC collectors<br>Wi-Fi, ping, DNS, traffic]
   ENG --> ID[Identify without login<br>Netgear, Linksys]
-  ENG -. planned .-> AD[Router adapters]
-  AD -.-> OW[OpenWrt<br>ubus over HTTPS]
-  AD -.-> FT[FreshTomato<br>SSH]
-  AD -.-> ST[Stock firmware<br>read-only]
+  ENG --> AD[Managed routers<br>plan, apply, keep]
+  AD --> OW[OpenWrt<br>ubus over pinned HTTPS]
+  AD -. planned .-> FT[FreshTomato<br>SSH]
   ID --> G{Safety guard}
-  AD -.-> G
-  G -->|allowed| LAB[Lab routers]
+  OW --> G
+  G -->|allowed| LAB[Spare routers]
   G -->|refused| MAIN[Main router]
 ```
 
@@ -26,6 +25,9 @@ Solid lines are built. Dotted lines are planned.
 | `server/safety.ts` | Decides which addresses may be contacted. Fails closed |
 | `server/collect.ts` | Reads Windows network state, ping, DNS, SSDP |
 | `server/inspect.ts` | Identifies a router from pages that need no login |
+| `server/openwrt.ts` | OpenWrt client: sign-in, reading, staged changes |
+| `server/changes.ts` | Pure functions: change plans, previews, firewall review |
+| `server/managed.ts` | Connections and the apply, keep, undo flow |
 | `server/analysis/` | Pure functions: parsing, channel load, stability, security |
 | `server/compat.ts` | Firmware verdict per model and revision, with sources |
 | `server/engine.ts` | Schedules and current state |
@@ -44,16 +46,23 @@ Solid lines are built. Dotted lines are planned.
 | Polling every 5 seconds | Simpler than WebSockets and enough for this data |
 | No agent on routers | OpenWrt already has ubus, and small devices have no room |
 
-## Planned adapter contract
+## How a change works
 
-Each adapter reports its capabilities first, and the dashboard draws only what is reported. A missing capability is shown as unavailable with the reason.
+1. The plan is built from the router's current settings. The preview is made from the same operations that are sent.
+2. After confirmation the router's identity is checked again, and the change stops if its settings moved meanwhile.
+3. The router's own settings archive is saved. No backup, no change.
+4. The change is sent in its own session with a 90 second rollback timer that runs **on the router**.
+5. If the router answers, the owner can keep it. Otherwise the timer restores the old settings, even if the PC has lost contact.
+6. "Undone" is reported only when the router's settings equal the earlier ones.
 
-Every change follows the same steps:
+## OpenWrt behaviour found by testing
 
-1. Read the current value and store a backup.
-2. Show the exact difference and ask for confirmation.
-3. Apply with a rollback timer. On OpenWrt this is `uci apply` with rollback.
-4. Check that the router still answers.
-5. Confirm, or let the timer undo it.
+| Behaviour | Handling |
+|---|---|
+| After a rollback, the rejected edits stay as drafts in the session that made them, and would be sent with the next change | One session per change |
+| A web session may not trigger the rollback early | "Let it undo" waits for the timer |
+| The last radio's country code is used for every radio, and `00` keeps Wi-Fi off | The country is set on all radios together |
 
-Firmware without a rollback timer gets read-only support until an equivalent exists and is tested.
+## Firmware without a rollback timer
+
+FreshTomato and original firmware have no equivalent, so RouterDeck does not change them.

@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { readdirSync, readFileSync } from 'node:fs';
 import { Store } from '../server/store.ts';
 import { Engine } from '../server/engine.ts';
-import { createApp, thin } from '../server/http.ts';
+import { createApp } from '../server/http.ts';
 import { assertHost, assertInspectable, isPrivateIPv4 } from '../server/safety.ts';
 import { identify } from '../server/inspect.ts';
 import { buildReport } from '../server/report.ts';
@@ -33,10 +33,15 @@ test('does not serve files outside the web folder', async () => {
   assert.equal((await call('/%2e%2e/package.json')).status, 404);
 });
 
-test('the gateway, protected routers, unknown and public addresses can never be inspected', () => {
-  const ctx = { gateway: '192.168.1.1', macOf: (ip: string) => ({ '192.168.1.1': 'AA-00-00-00-00-01', '192.168.1.5': 'AA-00-00-00-00-05', '192.168.1.6': 'aa:00:00:00:00:06' })[ip], protectedMacs: ['aa:00:00:00:00:05'] };
-  for (const ip of ['192.168.1.1', '192.168.1.5', '192.168.1.99', '8.8.8.8', '127.0.0.1', '']) assert.throws(() => assertInspectable(ip, ctx), ip);
-  assert.doesNotThrow(() => assertInspectable('192.168.1.6', ctx));
+test('protected routers and anything unknown, ambiguous or public are refused', () => {
+  const n = (ip: string, mac: string) => ({ ip, mac });
+  const ctx = { neighbours: [n('192.168.1.1', 'AA-00-00-00-00-01'), n('192.168.1.5', 'AC-00-00-00-00-13'), n('192.168.1.6', 'ae:00:00:00:77:06'), n('192.168.1.7', 'aa:00:00:01:00:01'), n('192.168.1.7', 'aa:00:00:02:00:01')], gateways: ['192.168.1.1', '192.168.1.6'], protectedMacs: ['aa:00:00:00:00:01', 'ac:00:00:00:00:10'], spare: true };
+  // .1 is protected, .5 is another port of a protected router, .7 is claimed by two devices
+  for (const ip of ['192.168.1.1', '192.168.1.5', '192.168.1.7', '192.168.1.99', '8.8.8.8', '127.0.0.1', '']) assert.throws(() => assertInspectable(ip, ctx), ip);
+  assert.equal(assertInspectable('192.168.1.6', ctx), 'ae:00:00:00:77:06');
+  assert.throws(() => assertInspectable('192.168.1.6', { ...ctx, spare: false }), /gateway for this PC/);
+  assert.throws(() => assertInspectable('192.168.1.6', { ...ctx, protectedMacs: [] }), /main network once first/);
+  assert.throws(() => assertInspectable('192.168.1.6', { ...ctx, pairedMac: 'aa:bb:cc:00:00:01' }), /different device/);
   assert.equal(isPrivateIPv4('172.32.0.1'), false);
 });
 
@@ -78,10 +83,10 @@ test('bandwidth ignores counter resets, gaps and other adapters', () => {
 
 test('devices are announced as new only after a full scan set the baseline', () => {
   const s = new Store(':memory:'), e = new Engine(s), info = { dns: ['127.0.0.1'] } as unknown as NonNullable<Engine['network']>;
-  e.recordDevices([{ mac: 'aa:00:00:00:00:01', ip: '192.168.1.2', online: true }], info);
+  e.recordDevices([{ mac: 'aa:00:00:00:00:01', ip: '192.168.1.2', online: true, iface: 1 }], info);
   assert.equal(s.notices().length, 0);
   s.setSetting('baseline', true);
-  e.recordDevices([{ mac: 'aa:00:00:00:00:01', ip: '192.168.1.2', online: true }, { mac: 'aa:00:00:00:00:02', ip: '192.168.1.3', online: true }], info);
+  e.recordDevices([{ mac: 'aa:00:00:00:00:01', ip: '192.168.1.2', online: true, iface: 1 }, { mac: 'aa:00:00:00:00:02', ip: '192.168.1.3', online: true, iface: 1 }], info);
   assert.deepEqual(s.notices().map((n) => n.detail), ['192.168.1.3 (aa:00:00:00:00:02)']);
 });
 
@@ -109,14 +114,16 @@ test('identifies simulated Netgear and Linksys devices', async () => {
   } finally { for (const x of [n, l, u]) { x.s.close(); x.s.closeAllConnections(); } }
 });
 
-test('chart thinning keeps failures and peaks', () => {
-  const rows = Array.from({ length: 5000 }, (_, ts) => ({ ts, ms: ts === 2501 ? null : 5 }));
-  const t = thin(rows);
-  assert.ok(t.length <= 600);
-  assert.ok(t.some((r) => r.ms === null));
+test('charts keep peaks and count lost replies in every bucket', () => {
+  const s = new Store(':memory:'), add = s.db.prepare('INSERT INTO ping VALUES(?,?,?)');
+  for (let i = 0; i < 5000; i++) add.run(i * 1000, 'internet', i === 2501 ? null : i === 2502 ? 900 : 5);
+  const c = s.pingChart('internet', 0, 10_000);
+  assert.equal(c.length, 500);
+  assert.deepEqual(c.filter((r) => r.lost > 0 || r.ms! > 5), [{ ts: 2_500_000, ms: 900, lost: 1 }].map((r) => Object.assign(Object.create(null), r)));
+  assert.ok(c.every((r) => r.ms !== null));
 });
 
-test('the server has no login or configuration-write path to any router', () => {
+test('no code path exists that logs in to stock firmware or flashes any router', () => {
   const src = readdirSync('server', { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts')).map((f) => readFileSync(`server/${f}`, 'utf8')).join('\n');
   assert.doesNotMatch(src, /\bauthorization\b|x-jnap-authorization|jnap\/[a-z/]*Set[A-Z]|\/apply\.cgi|sysupgrade|firmware_upgrade|setSystemSettings/i);
 });

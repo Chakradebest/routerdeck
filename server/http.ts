@@ -7,6 +7,8 @@ import type { Store } from './store.ts';
 import { buildReport } from './report.ts';
 import { assertHost, isPrivateIPv4, SafetyError } from './safety.ts';
 import { isKnownRevision, modelById } from './compat.ts';
+import { ChangeError } from './changes.ts';
+import { RouterError } from './openwrt.ts';
 import * as collect from './collect.ts';
 
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
@@ -47,8 +49,8 @@ export function createApp({ store, engine, token, port, webRoot, onShutdown }: A
     if (route === 'GET /api/state') return send(engine.state());
     if (route === 'GET /api/history') {
       const hours = Math.min(720, Math.max(1, Number(url.searchParams.get('hours')) || 1));
-      const since = Date.now() - hours * 3_600_000;
-      return send({ internet: thin(store.pings('internet', since)), gateway: thin(store.pings('gateway', since)), traffic: thin(store.traffic(since)) });
+      const since = Date.now() - hours * 3_600_000, bucket = Math.max(1000, Math.ceil((hours * 3_600_000) / 600));
+      return send({ internet: store.pingChart('internet', since, bucket), gateway: store.pingChart('gateway', since, bucket), traffic: store.trafficChart(since, bucket) });
     }
     if (route === 'GET /api/report') {
       store.audit('Exported a report');
@@ -71,6 +73,9 @@ export function createApp({ store, engine, token, port, webRoot, onShutdown }: A
       if (b.kind === 'trace') return send({ output: await collect.traceroute(host) });
       throw new HttpError(400, 'Unknown test.');
     }
+    if (route === 'POST /api/change/apply') { await engine.managed.apply(text((await jsonBody(req)).planId, 40)); return send({ ok: true }); }
+    if (route === 'POST /api/change/keep') { await engine.managed.keep(); return send({ ok: true }); }
+    if (route === 'POST /api/change/undo') { engine.managed.undo(); return send({ ok: true }); }
     let m = /^\/api\/devices\/([0-9a-f:]{17})$/.exec(url.pathname);
     if (m && req.method === 'PUT') {
       if (!store.labelDevice(m[1]!, text((await jsonBody(req)).label, 60))) throw new HttpError(404, 'Unknown device.');
@@ -78,16 +83,24 @@ export function createApp({ store, engine, token, port, webRoot, onShutdown }: A
     }
     m = /^\/api\/devices\/([0-9a-f:]{17})\/protect$/.exec(url.pathname);
     if (m && req.method === 'POST') { engine.protect(m[1]!); return send({ ok: true }); }
-    m = /^\/api\/fleet\/(\w+)(\/inspect|\/backup)?$/.exec(url.pathname);
+    m = /^\/api\/fleet\/(\w+)(\/inspect|\/backup|\/connect|\/disconnect|\/forget|\/plan)?$/.exec(url.pathname);
     if (m && modelById(m[1]!)) {
       const id = m[1]!;
       if (req.method === 'PUT' && !m[2]) {
-        const b = await jsonBody(req), v = { revision: text(b.revision, 20), ip: text(b.ip, 15), notes: text(b.notes, 1000) };
+        const b = await jsonBody(req), v = { revision: text(b.revision, 20), ip: text(b.ip, 15), notes: text(b.notes, 1000), spare: b.spare === true };
         if (!isKnownRevision(id, v.revision)) throw new HttpError(400, 'Unknown revision for this model.');
         if (v.ip && !isPrivateIPv4(v.ip)) throw new HttpError(400, 'Enter a private LAN address, for example 192.168.1.2.');
         store.updateFleet(id, v); store.audit('Updated hardware record', id);
         return send({ ok: true });
       }
+      if (req.method === 'POST' && m[2] === '/connect') {
+        const b = await jsonBody(req);
+        await engine.managed.connect(id, typeof b.password === 'string' ? b.password.slice(0, 200) : '', b.allowHttp === true);
+        return send({ ok: true });
+      }
+      if (req.method === 'POST' && m[2] === '/disconnect') { await engine.managed.disconnect(id); return send({ ok: true }); }
+      if (req.method === 'POST' && m[2] === '/forget') { await engine.managed.disconnect(id); store.pair(id); store.audit('Forgot a pairing', id); return send({ ok: true }); }
+      if (req.method === 'POST' && m[2] === '/plan') { const b = await jsonBody(req); return send(await engine.managed.plan(id, text(b.kind, 40), (b.params ?? {}) as Record<string, unknown>)); }
       if (req.method === 'POST' && m[2] === '/inspect') return send(await engine.inspectFleet(id));
       if (req.method === 'POST' && m[2] === '/backup') {
         const data = await body(req, MAX_BACKUP);
@@ -140,20 +153,11 @@ export function createApp({ store, engine, token, port, webRoot, onShutdown }: A
         res.setHeader('content-type', MIME[extname(file)] ?? 'application/octet-stream');
         res.end(data);
       } catch (e) {
-        const status = e instanceof HttpError ? e.status : e instanceof SafetyError ? 400 : 500;
+        const status = e instanceof HttpError ? e.status : e instanceof SafetyError || e instanceof ChangeError || e instanceof RouterError ? 400 : 500;
         if (status === 500) console.error(e);
         if (!res.headersSent) { res.statusCode = status; res.setHeader('content-type', 'application/json'); }
         res.end(JSON.stringify({ error: (e as Error).message }));
       }
     })();
   });
-}
-
-/** Keeps charts responsive by sending at most 600 points. Traffic and latency keep the worst value of each bucket. */
-export function thin<T extends { ts: number }>(rows: T[], max = 600): T[] {
-  if (rows.length <= max) return rows;
-  const size = Math.ceil(rows.length / max), out: T[] = [];
-  const score = (r: T) => { const x = r as { ms?: number | null; rx?: number; tx?: number }; return x.ms === null ? Infinity : x.ms ?? (x.rx ?? 0) + (x.tx ?? 0); };
-  for (let i = 0; i < rows.length; i += size) out.push(rows.slice(i, i + size).reduce((a, b) => (score(b) > score(a) ? b : a)));
-  return out;
 }

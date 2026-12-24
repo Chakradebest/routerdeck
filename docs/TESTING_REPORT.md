@@ -1,28 +1,52 @@
 # Testing report
 
-24 December 2026, version 0.1.0, Windows 11, Node.js 24.13.
+24 December 2026, version 0.2.0, Windows 11, Node.js 24.13.
 
-## Automated: 26 tests pass
+## Automated
 
-Parsing of Windows output, channel analysis, stability, security findings, session and host checks, path traversal, input validation, main-router protection, backup round trip, report redaction, traffic counters, new-device baseline, and router identification against simulated devices.
+34 unit and integration tests pass: parsing, analysis, safety rules, session checks, change plans, firewall review, WireGuard files, backups, reports, and telling the main network apart from a spare router.
 
-## On a real network
+## Live, against a virtual OpenWrt 25.12.7 router
+
+15 checks pass (`test/router.live.test.ts`). The router was a real OpenWrt system in an emulator with simulated Wi-Fi radios.
 
 | Check | Result |
 |---|---|
-| Wi-Fi scan, delay, traffic, DNS | Real values shown |
-| Network scan of a /24 | 15 devices in 14 seconds |
-| Inspect the main router on purpose | Refused, nothing sent |
-| Inspect an address that does not answer | Refused, nothing sent |
-| Ping, DNS lookup, OpenWrt release check | Working |
-| Dark and light theme, 1360 px and 400 px wide | No overflow on any page |
+| Sign-in refused without confirmation, with a wrong password, under the wrong model name, and for the main router | Pass |
+| Changed certificate | Refused before anything is sent |
+| Ad blocking | `doubleclick.net` answered with `0.0.0.0`, normal sites unaffected |
+| Change not confirmed, or declined | Router restored itself |
+| Change that cuts the PC off | Router restored itself |
+| Undone change returning later | Does not happen |
+| Settings changed elsewhere after the preview | Change stopped |
+| Wi-Fi, guest network, WireGuard | Interfaces came up, and removal left nothing behind |
+| Opened firewall | Found and closed |
+| Access point mode at a new address, and back | Pass |
 
-Two faults were found this way and fixed: the home's own access points were counted as interference, and the first scan announced every existing device as new.
+The full flow was also clicked through in the interface.
+
+## Long runs
+
+| Run | Result |
+|---|---|
+| 0.1.0, 3 hours 18 minutes | 1193 of 1194 samples, no gap over 30 seconds, no errors, memory did not grow |
+| 0.2.0 with a router connected, 25 minutes | Connections steady at about 253, 74 to 87 MB, no router connection left open |
+| Router switched off during that run | Reported as unreachable. Monitoring continued without gaps |
+| 30 days of history, simulated | State in 2 ms, all charts in 0.34 s, 36 MB file |
+
+## Faults found by this testing and fixed
+
+- A rolled-back change stayed as a draft and would have been sent again with the next one.
+- "Undone" was reported without proof.
+- Every encrypted call left a connection open.
+- Wi-Fi stayed off when radios had different country codes.
+- The home's own access points were counted as interference.
 
 ## Not tested
 
-- Any physical project router. Identification of a real Netgear, Linksys or PIX-LINK device is unproven.
-- Any firmware.
-- Windows in another language. The Wi-Fi scan reads English output and reports an error otherwise.
-- UPnP detection against a router known to have UPnP on.
-- Continuous running for more than a few minutes.
+- **Any physical project router.** Identification of a real Netgear, Linksys or PIX-LINK device is unproven.
+- Real Wi-Fi radios, and clients joining the guest network.
+- Traffic through a real VPN. Only the interface was checked.
+- Guest isolation with real devices.
+- Runs longer than about three hours, and sleep and wake.
+- Windows in another language.

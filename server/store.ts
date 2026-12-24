@@ -20,6 +20,9 @@ export class Store {
       CREATE TABLE IF NOT EXISTS backup(id INTEGER PRIMARY KEY, ts INTEGER, fleet_id TEXT, revision TEXT, firmware TEXT, filename TEXT, size INTEGER, sha256 TEXT, note TEXT, data BLOB);
       CREATE TABLE IF NOT EXISTS setting(key TEXT PRIMARY KEY, value TEXT);
       CREATE TABLE IF NOT EXISTS audit(ts INTEGER, action TEXT, detail TEXT);`);
+    this.db.exec('CREATE TABLE IF NOT EXISTS change(id INTEGER PRIMARY KEY, ts INTEGER, fleet_id TEXT, title TEXT, diff TEXT, outcome TEXT)');
+    const cols = (this.db.prepare('PRAGMA table_info(fleet)').all() as { name: string }[]).map((c) => c.name);
+    for (const [c, type] of [['spare', 'INTEGER DEFAULT 0'], ['mac', 'TEXT'], ['fingerprint', 'TEXT']] as const) if (!cols.includes(c)) this.db.exec(`ALTER TABLE fleet ADD COLUMN ${c} ${type}`);
     const add = this.db.prepare('INSERT OR IGNORE INTO fleet(id) VALUES(?)');
     for (const m of MODELS) add.run(m.id);
   }
@@ -33,8 +36,14 @@ export class Store {
 
   addPing(target: string, ms: number | null) { this.db.prepare('INSERT INTO ping VALUES(?,?,?)').run(Date.now(), target, ms); }
   pings(target: string, since: number) { return this.db.prepare('SELECT ts, ms FROM ping WHERE target=? AND ts>=? ORDER BY ts').all(target, since) as { ts: number; ms: number | null }[]; }
+  /** Chart data: one point per time bucket with the slowest reply and the number of lost ones. */
+  pingChart(target: string, since: number, bucketMs: number) {
+    return this.db.prepare('SELECT MIN(ts) ts, MAX(ms) ms, SUM(ms IS NULL) lost FROM ping WHERE target=? AND ts>=? GROUP BY CAST(ts/? AS INTEGER) ORDER BY 1').all(target, since, bucketMs) as { ts: number; ms: number | null; lost: number }[];
+  }
+  trafficChart(since: number, bucketMs: number) {
+    return this.db.prepare('SELECT MIN(ts) ts, MAX(rx_bps) rx, MAX(tx_bps) tx FROM traffic WHERE ts>=? GROUP BY CAST(ts/? AS INTEGER) ORDER BY 1').all(since, bucketMs) as { ts: number; rx: number; tx: number }[];
+  }
   addTraffic(rx: number, tx: number) { this.db.prepare('INSERT OR REPLACE INTO traffic VALUES(?,?,?)').run(Date.now(), rx, tx); }
-  traffic(since: number) { return this.db.prepare('SELECT ts, rx_bps rx, tx_bps tx FROM traffic WHERE ts>=? ORDER BY ts').all(since) as { ts: number; rx: number; tx: number }[]; }
   prune(days: number) {
     const cut = Date.now() - days * 86_400_000;
     for (const t of ['ping', 'traffic']) this.db.prepare(`DELETE FROM ${t} WHERE ts<?`).run(cut);
@@ -57,13 +66,18 @@ export class Store {
   readNotices() { this.db.exec('UPDATE notice SET read=1'); }
 
   fleet(): FleetDevice[] {
-    const rows = this.db.prepare('SELECT * FROM fleet').all() as { id: string; revision: string; ip: string; notes: string; detected: string | null }[];
+    const rows = this.db.prepare('SELECT * FROM fleet').all() as { id: string; revision: string; ip: string; notes: string; detected: string | null; spare: number; mac: string | null; fingerprint: string | null }[];
     return MODELS.flatMap((m) => {
       const r = rows.find((x) => x.id === m.id);
-      return r ? [{ id: r.id, name: m.name, revision: r.revision, ip: r.ip, notes: r.notes, detected: r.detected ? JSON.parse(r.detected) as FleetDevice['detected'] : undefined }] : [];
+      return r ? [{ id: r.id, name: m.name, revision: r.revision, ip: r.ip, notes: r.notes, spare: r.spare === 1, mac: r.mac ?? undefined, fingerprint: r.fingerprint ?? undefined, detected: r.detected ? JSON.parse(r.detected) as FleetDevice['detected'] : undefined }] : [];
     });
   }
-  updateFleet(id: string, v: { revision: string; ip: string; notes: string }) { this.db.prepare('UPDATE fleet SET revision=?, ip=?, notes=? WHERE id=?').run(v.revision, v.ip, v.notes, id); }
+  updateFleet(id: string, v: { revision: string; ip: string; notes: string; spare: boolean }) { this.db.prepare('UPDATE fleet SET revision=?, ip=?, notes=?, spare=? WHERE id=?').run(v.revision, v.ip, v.notes, v.spare ? 1 : 0, id); }
+  moveFleet(id: string, ip: string) { this.db.prepare('UPDATE fleet SET ip=? WHERE id=?').run(ip, id); }
+  pair(id: string, mac?: string, fingerprint?: string) { this.db.prepare('UPDATE fleet SET mac=?, fingerprint=? WHERE id=?').run(mac ?? null, fingerprint ?? null, id); }
+  recordChange(id: string, title: string, diff: unknown, outcome: string) { this.db.prepare('INSERT INTO change(ts,fleet_id,title,diff,outcome) VALUES(?,?,?,?,?)').run(Date.now(), id, title, JSON.stringify(diff), outcome); }
+  finishChange(id: string, outcome: string) { this.db.prepare('UPDATE change SET outcome=? WHERE id=(SELECT MAX(id) FROM change WHERE fleet_id=?)').run(outcome, id); }
+  changes() { return this.db.prepare('SELECT id, ts, fleet_id, title, outcome FROM change ORDER BY ts DESC LIMIT 50').all() as { id: number; ts: number; fleet_id: string; title: string; outcome: string }[]; }
   setDetected(id: string, d: FleetDevice['detected']) { this.db.prepare('UPDATE fleet SET detected=? WHERE id=?').run(d ? JSON.stringify(d) : null, id); }
 
   addBackup(b: Omit<BackupRow, 'id' | 'ts'>, data: Buffer) {
