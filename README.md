@@ -20,7 +20,7 @@ It combines two projects:
 | Diagnostics | Ping, DNS lookup, trace route |
 | Router records | Firmware verdict per hardware revision, with sources |
 | Identify a router without a login | Proven on a real Netgear R8000. The Linksys method is tested against simulated devices only |
-| Firmware installation | Netgear R8000 only: OpenWrt, or back to Netgear's own. No Netgear login needed. **Not yet run on the real router** |
+| Firmware installation | Netgear R8000 only: OpenWrt, or back to Netgear's own. No Netgear login needed. Run once on a real router |
 | Filtering | Switches for ads, trackers, malware, adult sites, gambling, social networks and more, plus your own lists |
 | Protection | Firewall review and fixes, shield against malicious addresses, device check for open services |
 | Wi-Fi | WPA2, WPA3, both, WPA/WPA2 or Enhanced Open, guest network, password generator |

@@ -1,10 +1,10 @@
 # Testing report
 
-24 December 2026, version 0.4.0, Windows 11, Node.js 24.13.
+24 December 2026, version 0.4.1, Windows 11, Node.js 24.13.
 
 ## Automated
 
-46 unit and integration tests pass, one of them only when the real firmware files are present: parsing, analysis, safety rules, session checks, change plans, firewall review, WireGuard files, backups, reports, and telling the main network apart from a spare router.
+47 unit and integration tests pass, one of them only when the real firmware files are present: parsing, analysis, safety rules, session checks, change plans, firewall review, WireGuard files, backups, reports, and telling the main network apart from a spare router.
 
 ## Live, against a virtual OpenWrt 25.12.7 router
 
@@ -35,6 +35,8 @@ The full flow was also clicked through in the interface.
 | Device | Result |
 |---|---|
 | Device check on the home network | 17 devices in 4 seconds, nothing critical open |
+| Netgear R8000, installation | OpenWrt 25.12.7 installed over the cable from the app. The router needed switching off and on once afterwards |
+| Netgear R8000, extender mode | Joined the home 5 GHz network at -30 dBm and got an address. Own networks not yet confirmed |
 | Netgear R8000 | Identified by cable without a login as R8000, firmware V1.0.5.88_10.1.88. HTTP and HTTPS answer, Telnet and SSH do not. This PC kept its internet over Wi-Fi |
 
 ## Long runs
@@ -60,12 +62,10 @@ The full flow was also clicked through in the interface.
 
 ## Not tested
 
-- **Installing firmware on the real R8000.** The files were downloaded and verified on this PC, and every refusal is tested, but the installation itself has never been run. The script was only checked for syntax.
 - How well the R8000's own radios work in each mode and with WPA3.
 - Real speed as a repeater or extender, and devices behind an extender.
 
 - Identification of a real Linksys or PIX-LINK device.
-- Controls on any physical router. The R8000 still runs Netgear firmware.
 - Real Wi-Fi radios, and clients joining the guest network.
 - Traffic through a real VPN. Only the interface was checked.
 - Guest isolation with real devices.

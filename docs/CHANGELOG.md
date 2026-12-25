@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1, 24 December 2026
+
+- Set up all Wi-Fi at once: one form for every free radio, with fixed channels each radio supports.
+- The radio that is joined to another network is shown as busy and can no longer be edited by mistake.
+- First installation on a physical R8000 succeeded, and it joined a home network in extender mode.
+
 ## 0.4.0, 24 December 2026
 
 - Install firmware: puts OpenWrt or Netgear's own firmware on the R8000 over the cable, without a Netgear login. Files, board and checksums are verified first.

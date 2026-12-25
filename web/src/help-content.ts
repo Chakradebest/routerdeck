@@ -57,6 +57,7 @@ export const TOPICS: Topic[] = [
     ['Keep change', 'Makes it permanent. Test first, then press it.'],
     ['Let it undo', 'Or do nothing. The router restores its old settings when the countdown ends.'],
     ['Firewall review', 'Finds openings to the internet and offers a fix.'],
+    ['Set up all Wi-Fi at once', 'One name and password for every free radio. Channels are chosen for you. In Repeater or Extender mode one radio is busy, so it is left out.'],
     ['Wi-Fi security', 'WPA2 only works with nearly everything. WPA2 and WPA3 together lets each device use its best. WPA3 only is strongest, but not every radio can do it. RouterDeck checks that the network is really on air.'],
     ['Create one', 'Makes a password: words, letters and numbers, symbols, or the longest possible.'],
     ['Filtering', 'Switches for ads, trackers, malware, adult sites, gambling, social networks and more. Covers every device on this router.'],
@@ -81,7 +82,7 @@ export const GUIDES: Guide[] = [
   { id: 'openwrt', title: 'Put OpenWrt on my R8000', when: 'About 30 minutes, no Netgear login needed', page: 'install', pageLabel: 'Open Install firmware', steps: [
     'Connect the router by cable and Inspect it on the Routers page.', 'Open Install firmware and press Prepare files.', 'Install Npcap from npcap.com if that check is not ticked.', 'Type the confirmation, press Install and approve the Windows prompt.', 'Switch the router off, press Enter in the separate window, and switch it on when it says it is waiting.', 'Wait until it says Finished, then 5 more minutes.', 'Press Continue and connect with an empty password.', 'Set a router password under Protection first, then your Wi-Fi.'] },
   { id: 'repeater', title: 'Use the router as a repeater', when: 'Needs a router with OpenWrt', page: 'controls', pageLabel: 'Open Router controls', steps: [
-    'Keep the PC on the cable. Open Router controls, then Mode, and choose Repeater.', 'Choose a radio and press Look for networks.', 'Choose your home Wi-Fi and enter its password.', 'Review and apply. Wait until it says it joined and got an address, then keep it.', 'Set up Wi-Fi on another radio in the Wi-Fi tab, with a new name.', 'Place the router halfway between your main router and the weak spot.'] },
+    'Keep the PC on the cable. Open Router controls, then Mode, and choose Repeater.', 'Choose a radio and press Look for networks.', 'Choose your home Wi-Fi and enter its password.', 'Review and apply. Wait until it says it joined and got an address, then keep it.', 'In the Wi-Fi tab, use Set up all Wi-Fi at once.', 'Place the router halfway between your main router and the weak spot.'] },
   { id: 'slow', title: 'My internet feels slow', when: 'Find the cause in two minutes', page: 'internet', pageLabel: 'Open Internet', steps: [
     'Open Internet and compare the two charts.', 'Router delay is bad too: the problem is Wi-Fi. Move closer, then check the channel advice under Wi-Fi.', 'Only Internet delay is bad: the problem is probably your provider. Look at 24 hours to see when it happens.', 'Both look fine: open Bandwidth. This PC may be busy downloading.', 'Download the shareable report under Settings if you want to show it to someone.'] },
   { id: 'intruder', title: 'Who is on my network?', when: 'Recognise every device', page: 'devices', pageLabel: 'Open Devices', steps: [

@@ -19,6 +19,8 @@ export interface Snapshot {
   /** Live Wi-Fi state per configured network. A saved network that is not on air has live = false. */
   air: { section: string; live: boolean; signal?: number }[];
   relayRunning?: boolean;
+  /** Channels each radio can really use. Tri-band routers split 5 GHz over two radios. */
+  channels?: Record<string, string[]>;
   filter?: { status: string; domains: number; loaded: string[] };
   shield?: { status: string; entries: number };
   emptyPassword: boolean;
@@ -129,9 +131,11 @@ export class OpenWrtClient {
     ] as const) as [Snapshot['board'], Info, { interface: If[] }, Record<string, unknown> | undefined, { dhcp_leases?: { hostname?: string; ipaddr: string; macaddr?: string }[] } | undefined, ...(Config | undefined)[]];
     // The relay add-on is a service, so it is missing from the protocol list.
     const [services, air, ad, ban] = await Promise.all([this.maybe<Record<string, { running?: boolean }>>('rc', 'list', { name: 'relayd' }), this.air(), adblock ? this.readJson('/var/run/adblock/adblock.runtime.json') : undefined, banip ? this.readJson('/var/run/banIP/banIP.runtime.json') : undefined]);
+    const radios = Object.entries(wireless ?? {}).filter(([, r]) => r['.type'] === 'wifi-device').map(([id]) => id);
+    const channels = Object.fromEntries(await Promise.all(radios.map(async (id) => [id, await this.radioChannels(id)] as const)));
     const count = (v: unknown) => Number(String(v ?? '').replace(/\D/g, '')) || 0;
     return {
-      air, relayRunning: services?.relayd?.running === true, filter: ad ? { status: String(ad.adblock_status ?? ''), domains: count(ad.blocked_domains), loaded: Array.isArray(ad.active_feeds) ? ad.active_feeds.map(String) : [] } : undefined,
+      air, channels, relayRunning: services?.relayd?.running === true, filter: ad ? { status: String(ad.adblock_status ?? ''), domains: count(ad.blocked_domains), loaded: Array.isArray(ad.active_feeds) ? ad.active_feeds.map(String) : [] } : undefined,
       shield: ban ? { status: String(ban.status ?? ''), entries: count(String(ban.element_count ?? '').split('(')[0]) } : undefined,
       board, emptyPassword: this.emptyPassword, protocols: [...Object.keys(protos ?? {}), ...(services && 'relayd' in services ? ['relay'] : [])],
       system: { uptime: info.uptime, load: (info.load[0] ?? 0) / 65536, memTotal: info.memory.total, memAvailable: info.memory.available ?? info.memory.free, rootTotal: (info.root?.total ?? 0) * 1024, rootFree: (info.root?.free ?? 0) * 1024 },
@@ -162,6 +166,10 @@ export class OpenWrtClient {
     const r = await this.maybe<Record<string, Radio>>('luci-rpc', 'getWirelessDevices') ?? {};
     // A radio can report "up" while the access point failed to start. Only a network name on air counts.
     return Object.values(r).flatMap((x) => (x.interfaces ?? []).filter((i) => i.section).map((i) => ({ section: i.section!, live: Boolean(i.ifname && i.iwinfo?.ssid), signal: i.iwinfo?.signal })));
+  }
+  private async radioChannels(radio: string): Promise<string[]> {
+    const r = await this.maybe<{ results?: { channel: number; restricted?: boolean }[] }>('iwinfo', 'freqlist', { device: radio });
+    return (r?.results ?? []).filter((c) => !c.restricted).map((c) => String(c.channel));
   }
   async scan(radio: string) {
     const r = await this.call<{ results?: { ssid?: string; bssid: string; channel: number; signal: number; encryption?: { enabled?: boolean; wpa?: number[]; authentication?: string[] } }[] }>('iwinfo', 'scan', { device: radio }, 30_000);

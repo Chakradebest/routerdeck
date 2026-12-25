@@ -6,7 +6,7 @@ import { Action, Card, Status } from './ui.tsx';
 
 export type View = NonNullable<AppState['fleet'][number]['managed']>;
 type Options = AppState['options'];
-export interface PanelProps { id: string; m: View; o: Options; propose: (kind: string, params: object) => Promise<void>; reload: () => Promise<void> }
+export interface PanelProps { id: string; m: View; o: Options; propose: (kind: string, params: object) => Promise<void>; reload: () => Promise<void>; avoid: number[] }
 const bandName = (b?: string) => (b === '2g' ? '2.4 GHz' : b === '5g' ? '5 GHz' : b ?? '');
 
 export function PasswordField({ label, value, set, placeholder }: { label: string; value: string; set: (v: string) => void; placeholder?: string }) {
@@ -20,16 +20,30 @@ export function PasswordField({ label, value, set, placeholder }: { label: strin
 const Toggle = ({ on, set, label, about, note }: { on: boolean; set: (v: boolean) => void; label: string; about: string; note?: string }) => <label className="toggle"><input type="checkbox" role="switch" checked={on} onChange={(e) => set(e.target.checked)} /><span><b>{label}</b><small>{about}{note && <em> {note}</em>}</small></span></label>;
 const Security = ({ o, value, set, label = 'Security', keyOnly }: { o: Options; value: string; set: (v: string) => void; label?: string; keyOnly?: boolean }) => { const list = o.security.filter((x) => !keyOnly || x.key); return <label className="field">{label}<select value={value} onChange={(e) => set(e.target.value)}>{list.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select><small>{list.find((x) => x.id === value)?.about}</small></label>; };
 
-export function WifiPanel({ m, o, propose }: PanelProps) {
-  const nets = m.networks.filter((n) => n.section !== 'rd_guest_wifi' && !n.uplink);
-  const [sec, setSec] = useState(nets[0]?.section ?? ''), net = nets.find((n) => n.section === sec), radio = m.radios.find((r) => r.section === net?.radio);
+function QuickWifi({ m, o, propose, avoid }: PanelProps) {
+  const free = m.radios.filter((r) => r.joined === undefined && (r.band === '2g' || r.band === '5g'));
+  const [q, setQ] = useState({ ssid: 'R8000', key: '', encryption: 'psk2+ccmp', country: m.radios.find((r) => r.country)?.country ?? '', sameName: false });
+  if (!free.length) return null;
+  return <Card title="Set up all Wi-Fi at once" sub={`Turns on ${free.length === 1 ? 'the free radio' : `all ${free.length} free radios`} with one password. Channels are chosen for you.`} wide><div className="form">
+    <label className="field">Name<input value={q.ssid} maxLength={26} onChange={(e) => setQ({ ...q, ssid: e.target.value })} /><small>{q.sameName ? `All networks are called ${q.ssid}` : `Becomes ${[...new Set(free.map((r) => `${q.ssid}_${r.band === '2g' ? '2G' : '5G'}`))].join(' and ')}`}</small></label>
+    <Security o={o} value={q.encryption} set={(encryption) => setQ({ ...q, encryption })} /><label className="field">Country code<input value={q.country} maxLength={2} placeholder="For example NL" onChange={(e) => setQ({ ...q, country: e.target.value.toUpperCase() })} /></label>
+    {o.security.find((x) => x.id === q.encryption)?.key && <PasswordField label="Wi-Fi password" value={q.key} set={(key) => setQ({ ...q, key })} placeholder="12 characters or more" />}</div>
+    <label className="check"><input type="checkbox" checked={q.sameName} onChange={(e) => setQ({ ...q, sameName: e.target.checked })} />Use the same name for all, so devices switch by themselves</label>
+    <div className="buttons"><Action kind="primary" run={() => propose('wifi-all', { ...q, avoid })}>Review change</Action></div></Card>;
+}
+
+export function WifiPanel(props: PanelProps) {
+  const { m, o, propose } = props;
+  const nets = m.networks.filter((n) => n.section !== 'rd_guest_wifi' && !n.uplink), joined = (n?: { radio: string }) => m.radios.find((r) => r.section === n?.radio)?.joined;
+  const [sec, setSec] = useState((nets.find((n) => joined(n) === undefined) ?? nets[0])?.section ?? ''), net = nets.find((n) => n.section === sec), radio = m.radios.find((r) => r.section === net?.radio);
   const [w, setW] = useState({ ssid: '', key: '', encryption: 'psk2+ccmp', channel: 'auto', country: '' }), [g, setG] = useState({ ssid: '', key: '', encryption: 'psk2+ccmp', radio: '' });
   useEffect(() => { const e = net?.encryption === 'psk2' ? 'psk2+ccmp' : net?.encryption ?? ''; setW({ ssid: net?.ssid ?? '', key: '', encryption: net?.enabled && o.security.some((x) => x.id === e) ? e : 'psk2+ccmp', channel: radio?.channel ?? 'auto', country: radio?.country ?? '' }); }, [sec, net?.ssid, net?.encryption, radio?.channel, radio?.country]);
   if (!net || !radio) return <Card title="Wi-Fi" wide><p className="empty">This router reports no Wi-Fi radio.</p></Card>;
-  const channels = radio.band === '2g' ? ['auto', '1', '6', '11'] : ['auto', '36', '40', '44', '48', '149', '153', '157', '161'], live = m.radios.filter((r) => r.enabled && r.country), needsKey = (id: string) => o.security.find((x) => x.id === id)?.key;
+  const channels = radio.channels, live = m.radios.filter((r) => r.enabled && r.country && r.joined === undefined), needsKey = (id: string) => o.security.find((x) => x.id === id)?.key;
   return <>
-    <Card title="Wi-Fi networks" sub="A router can have several radios. Set up each one you want to use." wide>
-      <ul className="rows">{nets.map((n) => { const r = m.radios.find((x) => x.section === n.radio), on = n.enabled && r?.enabled; return <li key={n.section}><b>{n.ssid}</b><small>{bandName(r?.band)}, channel {r?.channel}</small><span>{on ? <Status level={n.live ? 'good' : 'warning'}>{n.live ? 'On air' : 'On, but not on air'}</Status> : 'Off'}</span><button onClick={() => setSec(n.section)} aria-pressed={sec === n.section}>Edit</button></li>; })}</ul></Card>
+    <QuickWifi {...props} />
+    <Card title="Wi-Fi networks" sub="One for each radio." wide>
+      <ul className="rows">{nets.map((n) => { const r = m.radios.find((x) => x.section === n.radio), on = n.enabled && r?.enabled; return r?.joined !== undefined ? <li key={n.section}><b>Busy radio</b><small>{bandName(r.band)}</small><span>Joined to {r.joined}</span></li> : <li key={n.section}><b>{n.ssid}</b><small>{bandName(r?.band)}, channel {r?.channel}</small><span>{on ? <Status level={n.live ? 'good' : 'warning'}>{n.live ? 'On air' : 'On, but not on air'}</Status> : 'Off'}</span><button onClick={() => setSec(n.section)} aria-pressed={sec === n.section}>Edit</button></li>; })}</ul></Card>
     <Card title={`Edit "${net.ssid}"`} sub={bandName(radio.band)}><div className="form">
       <label className="field">Name<input value={w.ssid} maxLength={32} onChange={(e) => setW({ ...w, ssid: e.target.value })} /></label><Security o={o} value={w.encryption} set={(encryption) => setW({ ...w, encryption })} />
       <label className="field">Channel<select value={w.channel} onChange={(e) => setW({ ...w, channel: e.target.value })}>{[...new Set([w.channel, ...channels])].map((c) => <option key={c}>{c}</option>)}</select></label><label className="field">Country code<input value={w.country} maxLength={2} placeholder="For example NL" onChange={(e) => setW({ ...w, country: e.target.value.toUpperCase() })} /></label>

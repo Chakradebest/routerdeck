@@ -123,6 +123,39 @@ export const hasCountry = (r?: Section) => /^[A-Z]{2}$/.test(String(r?.country ?
 function checkName(ssid: string) { if (!ssid || Buffer.byteLength(ssid) > 32) throw new ChangeError('The network name must be 1 to 32 characters.'); }
 function checkKey(key: string) { if (!/^[\x20-\x7e]{12,63}$/.test(key)) throw new ChangeError('Use a Wi-Fi password of 12 to 63 plain characters.'); }
 
+/** The radio that is joined to another network. It follows that network's channel, so it cannot carry an own one. */
+export const busyRadio = (s: Snapshot): string | undefined => { const u = s.configs.wireless?.rd_uplink; return u && !isOn(u.disabled) ? String(u.device) : undefined; };
+/** Never "auto": Broadcom radios cannot choose a channel themselves and would stay silent. Radar channels are left out. */
+export function channelsFor(s: Snapshot, radio: string): string[] {
+  const usual = String(s.configs.wireless?.[radio]?.band) === '2g' ? ['1', '6', '11'] : ['36', '40', '44', '48', '149', '153', '157', '161'], real = s.channels?.[radio] ?? [], both = usual.filter((c) => real.includes(c));
+  return both.length ? both : usual;
+}
+function wifiAll(s: Snapshot, p: Params): Plan {
+  const b = new Builder(s), base = str(p, 'ssid', 64), key = str(p, 'key', 64), country = str(p, 'country'), security = SECURITY.find((x) => x.id === str(p, 'encryption')), busy = busyRadio(s);
+  if (!security) throw new ChangeError('Choose a type of security.');
+  if (!/^[A-Z]{2}$/.test(country)) throw new ChangeError('Enter your two-letter country code, so the radios follow local rules.');
+  if (security.key) checkKey(key);
+  const onAir: string[] = [], names: string[] = [], used = new Map<string, number>(), avoid = Array.isArray(p.avoid) ? p.avoid.map(Number) : [];
+  for (const [radio, r] of ofType(s.configs.wireless, 'wifi-device')) {
+    b.set('wireless', radio, { country });
+    const net = ofType(s.configs.wireless, 'wifi-iface').find(([id, i]) => i.device === radio && i.mode !== 'sta' && !id.startsWith('rd_'));
+    if (!net) continue;
+    if (radio === busy) { b.set('wireless', net[0], { disabled: '1', rd_paused: '1' }); continue; }
+    if (r.band !== '2g' && r.band !== '5g') continue;
+    const n = (used.get(r.band) ?? 0) + 1; used.set(r.band, n);
+    const ssid = p.sameName === true ? base : `${base}_${r.band === '2g' ? '2G' : '5G'}${n > 1 ? `-${n}` : ''}`, options = channelsFor(s, radio), distance = (c: string) => Math.min(99, ...avoid.map((a) => Math.abs(a - Number(c))));
+    checkName(ssid);
+    // Farthest from the channels already busy nearby. On 5 GHz the radio's own setting is fine.
+    const channel = r.band === '5g' && options.includes(String(r.channel)) ? String(r.channel) : [...options].sort((x, y) => distance(y) - distance(x))[0]!;
+    b.set('wireless', radio, { disabled: '0', channel });
+    b.set('wireless', net[0], { ssid, encryption: security.id, disabled: '0', ...(security.key ? { key } : {}) });
+    onAir.push(net[0]); names.push(`${ssid} (${r.band === '2g' ? '2.4' : '5'} GHz, channel ${channel})`);
+  }
+  if (!onAir.length) throw new ChangeError('No free radio was found.');
+  return { title: 'Set up Wi-Fi on all free radios', explain: `You will see: ${names.join(' and ')}.`, ops: b.ops, diff: b.diff, onAir,
+    warnings: [...(busy ? ['One radio is busy with the network it joined, so it gets no network of its own.'] : []), ...(security.wpa3 ? [wpa3Note] : [])] };
+}
+
 function wifi(s: Snapshot, p: Params): Plan {
   const b = new Builder(s), id = str(p, 'section'), i = s.configs.wireless?.[id];
   if (!i || i['.type'] !== 'wifi-iface') throw new ChangeError('Choose one of the router\'s Wi-Fi networks.');
@@ -130,8 +163,9 @@ function wifi(s: Snapshot, p: Params): Plan {
   if (!r) throw new ChangeError('That network has no radio.');
   const enabled = p.enabled !== false, ssid = str(p, 'ssid', 64), key = str(p, 'key', 64), channel = str(p, 'channel') || String(r.channel ?? 'auto'), encryption = sameSecurity(str(p, 'encryption') || String(i.encryption ?? '')), security = SECURITY.find((x) => x.id === encryption);
   const warnings: string[] = [];
+  if (enabled && radio === busyRadio(s)) throw new ChangeError(`This radio is busy: it is joined to "${String(s.configs.wireless?.rd_uplink?.ssid)}". Use one of the other radios.`);
   checkName(ssid);
-  if (channel !== String(r.channel) && !(CHANNELS[String(r.band)] ?? []).includes(channel)) throw new ChangeError('That channel is not offered for this radio.');
+  if (channel !== String(r.channel) && !(CHANNELS[String(r.band)] ?? []).includes(channel) || (enabled && channel !== 'auto' && (s.channels?.[radio]?.length ?? 0) > 0 && !s.channels![radio]!.includes(channel))) throw new ChangeError('That channel is not offered for this radio.');
   if (enabled && !security) throw new ChangeError('Choose a type of security. Networks without encryption are not offered.');
   if (security?.wpa3 && enabled) warnings.push(wpa3Note);
   if (encryption === 'psk-mixed+ccmp') warnings.push('This also accepts the outdated WPA. Use it only while you still need an old device.');
@@ -224,6 +258,7 @@ function mode(s: Snapshot, p: Params, host: string): Plan {
     if (!wan || !lanZone) throw new ChangeError('This router does not have the standard firewall zones.');
     if (m === 'extender' && !s.protocols.includes('relay')) throw new ChangeError('The relay add-on is not installed. The image RouterDeck prepares includes it. Repeater mode works without it.');
     for (const [each] of ofType(s.configs.wireless, 'wifi-device')) b.set('wireless', each, { country });
+    if (r.channel !== 'auto') b.set('wireless', radio, { rd_channel: String(r.channel) });
     b.set('wireless', radio, { disabled: '0', channel: 'auto' });
     // The joining radio follows the other network's channel, so its own network is paused and restored later.
     for (const [id, i] of ofType(s.configs.wireless, 'wifi-iface')) {
@@ -240,7 +275,11 @@ function mode(s: Snapshot, p: Params, host: string): Plan {
     warnings.push(`This router's address range must differ from the network it joins. It now uses ${address.split('.').slice(0, 3).join('.')}.x.`, 'One radio is busy with the connection. Your own Wi-Fi uses the others, so set one up in the Wi-Fi panel.');
     if (m === 'extender') warnings.push('Experimental. After you keep it, your PC on the cable gets an address from the main network. Reach this router again at the address the main router gave it.', 'IPv4 only.');
   } else {
-    b.remove('wireless', 'rd_uplink'); b.remove('network', 'rdrelay'); b.remove('network', 'rdwwan'); member(wan, false); member(lanZone, false);
+    const was = busyRadio(s);
+    if (was && s.configs.wireless?.[was]?.channel === 'auto' && !s.configs.wireless[was]!.rd_channel) b.set('wireless', was, { channel: channelsFor(s, was)[0]! });
+    b.remove('wireless', 'rd_uplink');
+    for (const [id, r] of ofType(s.configs.wireless, 'wifi-device')) if (r.rd_channel) { b.set('wireless', id, { channel: String(r.rd_channel) }); b.unset('wireless', id, ['rd_channel']); }
+    b.remove('network', 'rdrelay'); b.remove('network', 'rdwwan'); member(wan, false); member(lanZone, false);
     for (const [id, i] of ofType(s.configs.wireless, 'wifi-iface')) if (isOn(i.rd_paused)) { b.set('wireless', id, { disabled: '0' }); b.unset('wireless', id, ['rd_paused']); }
   }
   if (m === 'router' || m === 'repeater') {
@@ -327,7 +366,7 @@ function upnpOff(s: Snapshot): Plan {
 }
 
 export function planChange(kind: string, p: Params, s: Snapshot, host: string): Plan {
-  const plan = kind === 'filters' ? filters(s, p) : kind === 'shield' ? shield(s, p) : kind === 'block-sites' ? blockSites(s, p) : kind === 'dns-filter' ? dnsFilter(s, p) : kind === 'wifi' ? wifi(s, p) : kind === 'guest' ? guest(s, p) : kind === 'mode' ? mode(s, p, host)
+  const plan = kind === 'wifi-all' ? wifiAll(s, p) : kind === 'filters' ? filters(s, p) : kind === 'shield' ? shield(s, p) : kind === 'block-sites' ? blockSites(s, p) : kind === 'dns-filter' ? dnsFilter(s, p) : kind === 'wifi' ? wifi(s, p) : kind === 'guest' ? guest(s, p) : kind === 'mode' ? mode(s, p, host)
     : kind === 'vpn' ? vpn(s, p) : kind === 'close-wan' ? closeWan(s) : kind === 'disable-rule' ? disableRule(s, p) : kind === 'upnp-off' ? upnpOff(s) : undefined;
   if (!plan) throw new ChangeError('Unknown change.');
   if (plan.ops.length === 0) throw new ChangeError('The router already has these settings. Nothing to change.');

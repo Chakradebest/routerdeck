@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { activeFilters, FILTERS } from './filters.ts';
-import { blockedSites, currentMode, hasCountry, parseSites, SECURITY, lanAddress, MODES, ofType, planChange, RESOLVERS, reviewRouter, UNAVAILABLE_MODES, type Params, type Plan } from './changes.ts';
+import { blockedSites, busyRadio, channelsFor, currentMode, hasCountry, parseSites, SECURITY, lanAddress, MODES, ofType, planChange, RESOLVERS, reviewRouter, UNAVAILABLE_MODES, type Params, type Plan } from './changes.ts';
 import { MODELS } from './compat.ts';
 import { portOpen } from './inspect.ts';
 import { fingerprintOf, openTls, OpenWrtClient, RouterError, type Snapshot } from './openwrt.ts';
@@ -239,7 +239,7 @@ export class Managed {
       at: c.at, error: c.error, ip: c.ip, encrypted: c.client.fingerprint !== undefined, board: s.board, system: s.system, interfaces: s.interfaces, leases: s.leases,
       lan: s.configs.network?.lan ? lanAddress(s) : '', mode: currentMode(s), review: reviewRouter(s), wireguard: s.protocols.includes('wireguard'),
       dnsFilter: Object.entries(RESOLVERS).find(([, r]) => r.servers.every((x) => servers.includes(x)))?.[0] ?? (servers.length ? 'custom' : 'off'),
-      radios: ofType(w, 'wifi-device').map(([section, r]) => ({ section, band: String(r.band ?? ''), channel: String(r.channel ?? 'auto'), country: hasCountry(r) ? String(r.country) : '', enabled: on(r.disabled) })),
+      radios: ofType(w, 'wifi-device').map(([section, r]) => ({ section, band: String(r.band ?? ''), channel: String(r.channel ?? 'auto'), country: hasCountry(r) ? String(r.country) : '', enabled: on(r.disabled), channels: channelsFor(s, section), joined: busyRadio(s) === section ? String(w?.rd_uplink?.ssid ?? '') : undefined })),
       networks: ofType(w, 'wifi-iface').map(([section, i]) => ({ section, radio: String(i.device), ssid: String(i.ssid ?? ''), encryption: String(i.encryption ?? 'none'), hasKey: Boolean(i.key), enabled: on(i.disabled), uplink: i.mode === 'sta', ...s.air.find((a) => a.section === section) })),
       filter: ad ? { on: ad.adb_enabled === '1', active: activeFilters(arr(ad.adb_feed), arr(ad.adb_hag_feed)), safeSearch: ad.adb_safesearch === '1', force: ad.adb_nftforce === '1', ...s.filter, missing: ad.adb_enabled === '1' && s.filter?.status === 'enabled' ? arr(ad.adb_feed).filter((x) => !s.filter!.loaded.includes(x)) : [] } : undefined,
       shield: ban ? { on: ban.ban_enabled === '1', ...s.shield } : undefined, blocked: blockedSites(s), relay: s.protocols.includes('relay'), noPassword: s.emptyPassword,

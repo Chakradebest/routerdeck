@@ -119,7 +119,7 @@ test('repeater and extender join another network, and leaving them restores ever
   assert.equal(s.configs.dhcp!.lan!.ignore, '1');
   applyTo(s, planChange('mode', { mode: 'router' }, s, ''));
   assert.equal(currentMode(s), 'router');
-  s.configs.wireless!.radio0!.channel = '1'; before.wireless!.default_radio0!.disabled = '0';
+  before.wireless!.default_radio0!.disabled = '0';
   assert.deepEqual(s.configs, before);
   for (const bad of [{ key: '' }, { key: 'short' }, { radio: 'nope' }, { ssid: '' }, { encryption: 'none' }]) assert.throws(() => planChange('mode', { mode: 'repeater', ...base, ...bad }, lab(), ''), JSON.stringify(bad));
 });
@@ -128,3 +128,26 @@ test('the shield and filters explain themselves when their add-on is missing', (
   assert.throws(() => planChange('filters', { categories: ['ads'] }, s, ''), /not installed/);
   assert.throws(() => planChange('shield', {}, s, ''), /not installed/);
 });
+test('one step sets up every free radio and leaves the busy one alone', () => {
+  const s = lab(), w = s.configs.wireless!;
+  Object.assign(w.radio0!, { band: '5g', channel: 'auto', rd_channel: '149' });
+  w.radio1 = { '.type': 'wifi-device', band: '2g', channel: '1', country: '00', disabled: '1' }; w.radio2 = { '.type': 'wifi-device', band: '5g', channel: '36', country: '00', disabled: '1' };
+  for (const n of [1, 2]) w[`default_radio${n}`] = { '.type': 'wifi-iface', device: `radio${n}`, mode: 'ap', ssid: 'OpenWrt', encryption: 'none', disabled: '1' };
+  w.rd_uplink = { '.type': 'wifi-iface', device: 'radio0', mode: 'sta', ssid: 'Home' };
+  s.channels = { radio0: ['149', '153'], radio1: ['1', '6', '11'], radio2: ['36', '40', '44', '48'] };
+  const base = { ssid: 'Lab', key: 'long-enough-key', encryption: 'psk2+ccmp', country: 'NL', avoid: [3, 7, 7, 4, 2] };
+  assert.throws(() => planChange('wifi', { section: 'default_radio0', ...base }, s, ''), /busy/);
+  assert.throws(() => planChange('wifi', { section: 'default_radio2', ...base, channel: '149' }, s, ''), /channel/);
+  const p = planChange('wifi-all', base, s, '');
+  assert.deepEqual(p.onAir, ['default_radio1', 'default_radio2']);
+  applyTo(s, p);
+  assert.deepEqual([w.radio1.channel, w.radio2.channel, w.default_radio1!.ssid, w.default_radio2!.ssid], ['11', '36', 'Lab_2G', 'Lab_5G']);
+  assert.ok(ofRadios(s).every((r) => r.country === 'NL') && w.default_radio0!.disabled === '1');
+  applyTo(s, planChange('mode', { mode: 'router' }, s, ''));
+  assert.deepEqual([w.radio0!.channel, w.default_radio0!.disabled, w.radio0!.rd_channel], ['149', '0', undefined]);
+  // Joined by an earlier version, which did not remember the channel
+  Object.assign(w.radio0!, { channel: 'auto' }); w.rd_uplink = { '.type': 'wifi-iface', device: 'radio0', mode: 'sta', ssid: 'Home' };
+  applyTo(s, planChange('mode', { mode: 'router' }, s, ''));
+  assert.equal(w.radio0!.channel, '149');
+});
+const ofRadios = (s: Snapshot) => Object.values(s.configs.wireless!).filter((x) => x['.type'] === 'wifi-device');
