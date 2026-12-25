@@ -2,7 +2,7 @@
 
 # RouterDeck
 
-Set up, protect and understand your routers. A free, offline desktop app for Windows, Mac and Linux.
+Set up, protect and understand your routers. A free, offline and open source desktop app for Windows, Mac and Linux.
 
 - **One next step at a time.** Plug a router in, and the app finds out what it is and guides you until it is done.
 - **For beginners and professionals.** Switch between Simple and Pro whenever you like.
@@ -46,3 +46,9 @@ Node.js 24. `npm ci`, `npm test`, `npm run app`. Installers: run the Release wor
 [Architecture](docs/SYSTEM_ARCHITECTURE.md) · [Security](docs/SECURITY.md) · [API](docs/API_DOCUMENTATION.md) · [Compatibility](docs/HARDWARE_COMPATIBILITY.md) · [Recovery](docs/RECOVERY_GUIDE.md) · [Roadmap](docs/DEVELOPMENT_ROADMAP.md) · [Changelog](docs/CHANGELOG.md)
 
 Built with OpenWrt, adblock and banIP by Dirk Brenken, nmrpflash, Electron, and blocklists by AdGuard, HaGeZi, OISD and others. Router list: OpenWrt Table of Hardware (CC BY-SA 4.0) and FreshTomato. Not made or approved by the router brands named here.
+
+## Licence
+
+[MIT](LICENSE). You may use, change and share it, also commercially, as long as the licence text stays with it. Parts by others keep their own terms: see [THIRD_PARTY.md](THIRD_PARTY.md).
+
+The app comes without warranty. Replacing a router's firmware can make it unusable, and is at your own risk. Use it only on routers that are yours.

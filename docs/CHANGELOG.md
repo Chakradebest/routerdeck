@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Open source under the MIT licence.
+
 ## 1.0.0, 25 December 2026
 
 - Desktop app for Windows, macOS and Linux. No Node.js or browser needed.
