@@ -7,7 +7,7 @@ import { Card, Stat, Status, type PageProps } from './ui.tsx';
 
 export function HomePage({ s, go, pro }: PageProps) {
   const h = useHistory(1, s.now), net = s.stability.internet, next = nextStep(s), last = h?.internet.at(-1);
-  const online = last === undefined || last.ms !== null, headline = !s.network ? 'Not connected' : !online ? 'The internet is not answering' : net.verdict === 'poor' || net.verdict === 'unstable' ? 'Online, but unsteady' : 'You are online';
+  const online = last === undefined || last.ms !== null, headline = !s.network && !s.networkError ? 'Looking at your network…' : !s.network ? 'Not connected' : !online ? 'The internet is not answering' : net.verdict === 'poor' || net.verdict === 'unstable' ? 'Online, but unsteady' : 'You are online';
   const word = { excellent: 'Excellent', good: 'Good', unstable: 'Unsteady', poor: 'Poor', 'no data': 'Measuring' }[net.verdict];
   return <>
     <div className="hero"><div><h1>{headline}</h1><p>{s.wifi?.ssid ? `On ${s.wifi.ssid}. ` : ''}Your main router is protected: this app never changes it.</p></div></div>

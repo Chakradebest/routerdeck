@@ -16,7 +16,11 @@ export function run(file: string, args: string[], timeoutMs = 20_000): Promise<{
 /** Runs a fixed PowerShell script and parses its JSON output. Never pass user input into `script`. */
 export async function powershellJson<T>(script: string): Promise<T> {
   const wrapped = `$ErrorActionPreference='Stop';[Console]::OutputEncoding=[Text.Encoding]::UTF8;${script}`;
-  const { code, stdout, stderr } = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', wrapped]);
-  if (code !== 0) throw new Error(`PowerShell query failed: ${stderr.trim().split('\n')[0]}`);
-  return JSON.parse(stdout) as T;
+  // A query can fail for a moment while Windows is changing an adapter, so it gets a second and third try.
+  for (let tries = 1; ; tries++) {
+    const r = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', wrapped]).catch((e: Error) => ({ code: 1, stdout: '', stderr: e.message }));
+    if (r.code === 0) try { return JSON.parse(r.stdout) as T; } catch { r.stderr = 'unreadable answer'; }
+    if (tries === 3) throw new Error(`Windows did not answer a network question (${r.stderr.trim().split('\n')[0] || `code ${r.code}`}).`);
+    await new Promise((x) => setTimeout(x, 700));
+  }
 }

@@ -5,10 +5,13 @@ export type StepId = 'found' | 'version' | 'firmware' | 'signin' | 'password' | 
 export interface Step { id: StepId; title: string; done: boolean }
 export const runsOpenWrt = (f: Fleet) => Boolean(f.managed || f.mac || /openwrt|luci/i.test(f.detected?.model ?? ''));
 
+/** An address alone proves nothing. The router has to have said something. */
+export const answers = (f: Fleet) => runsOpenWrt(f) || Boolean(f.detected?.model) || Object.values(f.detected?.ports ?? {}).some(Boolean);
+
 /** The whole system in one place: every router has a short list of steps, and only the first open one is shown. */
 export function journey(f: Fleet): Step[] {
   const m = f.managed, open = runsOpenWrt(f), known = f.revisions.length === 0 || f.revision !== '';
-  const steps: Step[] = [{ id: 'found', title: 'Connect it', done: f.ip !== '' && (open || f.detected !== undefined) }, { id: 'version', title: 'Check its version', done: known || open }];
+  const steps: Step[] = [{ id: 'found', title: 'Connect it', done: f.ip !== '' && answers(f) }, { id: 'version', title: 'Check its version', done: known || open }];
   if (f.model !== 'r8000' && !open) return [...steps, { id: 'use', title: 'Choose what to do with it', done: false }];
   return [...steps, { id: 'firmware', title: 'Install OpenWrt', done: open }, { id: 'signin', title: 'Sign in', done: m !== undefined }, { id: 'password', title: 'Set a password', done: m !== undefined && !m.noPassword },
     { id: 'wifi', title: 'Set up Wi-Fi', done: m !== undefined && (m.radios.length === 0 || m.networks.some((n) => n.live && !n.uplink)) }, { id: 'protect', title: 'Turn on protection', done: m !== undefined && (!m.filter || m.filter.on) }];

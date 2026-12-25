@@ -22,7 +22,7 @@ const Security = ({ o, value, set, label = 'Security', keyOnly }: { o: Options; 
 
 function QuickWifi({ m, o, propose, avoid }: PanelProps) {
   const free = m.radios.filter((r) => r.joined === undefined && (r.band === '2g' || r.band === '5g'));
-  const [q, setQ] = useState({ ssid: 'R8000', key: '', encryption: 'psk2+ccmp', country: m.radios.find((r) => r.country)?.country ?? '', sameName: false });
+  const [q, setQ] = useState({ ssid: 'MyWiFi', key: '', encryption: 'psk2+ccmp', country: m.radios.find((r) => r.country)?.country ?? '', sameName: false });
   if (!free.length) return null;
   return <Card title="Set up all Wi-Fi at once" sub={`Turns on ${free.length === 1 ? 'the free radio' : `all ${free.length} free radios`} with one password. Channels are chosen for you.`} wide><div className="form">
     <label className="field">Name<input value={q.ssid} maxLength={26} onChange={(e) => setQ({ ...q, ssid: e.target.value })} /><small>{q.sameName ? `All networks are called ${q.ssid}` : `Becomes ${[...new Set(free.map((r) => `${q.ssid}_${r.band === '2g' ? '2G' : '5G'}`))].join(' and ')}`}</small></label>

@@ -149,9 +149,9 @@ test('live router', { skip: ip ? false : 'ROUTERDECK_TEST_ROUTER is not set', ti
     assert.equal(view().vpn, undefined); await online();
   });
   await t.test('review spots an opened firewall and the fix closes it', async () => {
-    const [id] = Object.entries((await raw.config('firewall'))!).find(([, z]) => z.name === 'wan')!;
-    await raw.call('uci', 'set', { config: 'firewall', section: id, values: { input: 'REJECT' } }); await raw.call('uci', 'apply', { rollback: false }).catch(() => undefined); await wait(2000);
-    await raw.call('uci', 'set', { config: 'firewall', section: id, values: { input: 'ACCEPT' } }); await raw.call('uci', 'apply', { rollback: false }); await wait(3000); await m.refresh(id);
+    const [zoneId] = Object.entries((await raw.config('firewall'))!).find(([, z]) => z.name === 'wan')!;
+    await raw.call('uci', 'set', { config: 'firewall', section: zoneId, values: { input: 'REJECT' } }); await raw.call('uci', 'apply', { rollback: false }).catch(() => undefined); await wait(2000);
+    await raw.call('uci', 'set', { config: 'firewall', section: zoneId, values: { input: 'ACCEPT' } }); await raw.call('uci', 'apply', { rollback: false }); await wait(3000); await m.refresh(id);
     const f = view().review.find((x) => x.id === 'wan-open')!;
     assert.equal(f.severity, 'critical');
     await apply(f.fix!.kind, f.fix!.params); await until('waiting'); await m.keep();
@@ -166,6 +166,7 @@ test('live router', { skip: ip ? false : 'ROUTERDECK_TEST_ROUTER is not set', ti
     const [ssid, key] = process.env.ROUTERDECK_TEST_UPLINK!.split('|') as [string, string], radio = view().radios[1]!.section, base = { radio, ssid, key, encryption: 'psk2+ccmp', country: 'NL' };
     await apply('mode', { mode: 'repeater', ...base, key: 'wrong-password' }, 30); await until('waiting'); await wait(12_000); assert.equal(m.pending!.check!.ok, false); m.undo(); await until('undone', 90); assert.equal(view().mode, 'router');
     await apply('mode', { mode: 'repeater', ...base }); await until('waiting'); assert.match(await checked(70), /got 10\.88\.0\./); await m.keep(); assert.equal(view().mode, 'repeater');
+    await apply('wifi-all', { ssid: 'All', key: 'all-radios-secret', encryption: 'psk2+ccmp', country: 'NL', avoid: [1] }); await until('waiting'); await checked(); await m.keep(); assert.equal(view().networks.filter((n) => n.live && !n.uplink && n.ssid.startsWith('All_')).length, 1);
     await apply('mode', { mode: 'extender', ...base }); await until('waiting'); await checked(70); await m.keep(); assert.equal(view().mode, 'extender');
     if (process.env.ROUTERDECK_TEST_PAUSE) await wait(25_000);
     await apply('mode', { mode: 'router' }); await until('waiting'); await m.keep(); assert.equal(view().mode, 'router');

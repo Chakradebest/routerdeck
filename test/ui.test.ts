@@ -18,6 +18,7 @@ test('each router shows exactly one next step, from plugging in to protected', (
   const m = { noPassword: true, radios: [{}], networks: [{ live: false }], filter: { on: false } };
   const at = (o: object) => currentStep(f(o))?.id;
   assert.equal(at({}), 'found');
+  assert.equal(at({ ip: '192.168.1.1', detected: { ports: { http: false } } }), 'found');
   const seen = { ip: '192.168.1.1', detected: { model: 'R8000' } };
   assert.equal(at(seen), 'version');
   assert.equal(at({ ...seen, revision: 'R8000' }), 'firmware');
