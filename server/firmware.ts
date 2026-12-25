@@ -40,10 +40,10 @@ async function download(url: string, init?: RequestInit): Promise<Buffer> {
   if (!r.ok) throw new RouterError(`Download failed (${r.status}) from ${new URL(url).hostname}.`);
   return Buffer.from(await r.arrayBuffer());
 }
+/** Uses the unpacker that comes with Windows. PowerShell's own breaks when two versions of it are installed. */
 async function unzip(zip: string, to: string) {
-  rmSync(to, { recursive: true, force: true });
-  const q = (s: string) => `'${s.replaceAll("'", "''")}'`;
-  const { code, stderr } = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `$ErrorActionPreference='Stop';Expand-Archive -LiteralPath ${q(zip)} -DestinationPath ${q(to)}`], 60_000);
+  rmSync(to, { recursive: true, force: true }); mkdirSync(to, { recursive: true });
+  const { code, stderr } = await run(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe'), ['-xf', zip, '-C', to], 60_000);
   if (code !== 0) throw new RouterError(`Could not unpack ${zip}: ${stderr.split('\n')[0]}`);
 }
 
