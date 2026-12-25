@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0, 24 December 2026
+
+- Help page with guides, page explanations, problem solving, word list, search and real progress. Every page links to its own help.
+- Inspect shows that it is working, then a clear result and the next step. Before, the answer was easy to miss.
+- First physical router identified: a Netgear R8000.
+
 ## 0.2.0, 24 December 2026
 
 - OpenWrt controls: firewall review and fixes, ad blocking, Wi-Fi, guest network, WireGuard, operating mode.

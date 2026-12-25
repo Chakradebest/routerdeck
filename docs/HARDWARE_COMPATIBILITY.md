@@ -14,7 +14,8 @@ The OpenWrt wiki pages sit behind a bot check and were not read directly. OpenWr
 - **Reported:** 5 GHz problems [in 2017](https://lists.infradead.org/pipermail/lede-bugs/2017-February/002999.html) and [no Wi-Fi on 21.02](https://forum.openwrt.org/t/netgear-r8000-openwrt-21-02-0-0-no-wifi-for-5ghz-and-2-4ghz-bands/107486). No report for 25.12 was found. A sibling with the same radios has [all three working on 25.12](https://forum.openwrt.org/t/supercharged-router-openwrt-25-12-on-the-asus-rt-ac3200-both-5-ghz-radios-at-40-mhz/255481), some at 40 MHz only.
 - **Found by testing OpenWrt 25.12.7:** all radios need the same country code, or Wi-Fi stays off. RouterDeck handles this. It matters here because of the three radios.
 - **Fallback:** FreshTomato ARM. Its table warns not to enable JFFS on builds before 2022.3, because that deletes a partition.
-- **Unknown:** Netgear's end-of-service date for this model.
+- **Reported:** V1.0.5.88, released in October 2024 for security fixes, was [called the most current version](https://community.netgear.com/discussions/home-wifi-routers-nighthawk/new---r8000-firmware-version-1-0-5-88-released/2400832) by a Netgear community moderator in February 2025. No newer one was found, and an owner reports that Netgear lists the router as end of life. The project's R8000 runs this version.
+- **Open question:** whether this Netgear version accepts an OpenWrt image on its update page. One owner on older firmware was told the file was incorrect.
 
 ## Linksys EA6900
 

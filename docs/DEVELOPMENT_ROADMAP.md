@@ -4,7 +4,7 @@
 
 | Phase | Status | Next condition |
 |---|---|---|
-| 1 Hardware identification | Researched, **labels not checked** | Owner records all revisions |
+| 1 Hardware identification | R8000 confirmed, four devices to go | Owner connects or reads the labels |
 | 2 Firmware research | Done per possible revision | Final choice after phase 1 |
 | 3 Architecture | Done | |
 | 4 Interface | Working, on real data | |

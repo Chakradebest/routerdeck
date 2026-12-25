@@ -36,7 +36,7 @@ export interface Stability {
 }
 export interface FleetDevice {
   id: string; name: string; revision: string; ip: string; notes: string; spare: boolean; mac?: string; fingerprint?: string;
-  detected?: { model?: string; revision?: string; firmware?: string; method: string; at: number };
+  detected?: { model?: string; revision?: string; firmware?: string; method: string; at: number; ports?: Record<string, boolean>; mismatch?: boolean };
 }
 export interface Verdict {
   status: 'supported' | 'experimental' | 'eol' | 'vendor-only' | 'unsupported' | 'unknown';

@@ -126,34 +126,45 @@ export function Diagnostics() {
 }
 
 const VERDICT: Record<Fleet['verdict']['status'], ['good' | 'warning' | 'critical' | 'info', string]> = { supported: ['good', 'Supported'], experimental: ['warning', 'Experimental'], eol: ['warning', 'Limited, ended upstream'], 'vendor-only': ['critical', 'Stock firmware only'], unsupported: ['critical', 'Unsupported'], unknown: ['info', 'Verification needed'] };
-function FleetCard({ f, reload }: { f: Fleet; reload: () => Promise<void> }) {
+function InspectResult({ f, go }: { f: Fleet; go: PageProps['go'] }) {
+  const d = f.detected!, open = Object.entries(d.ports ?? {}).filter(([, o]) => o).map(([p]) => p.toUpperCase());
+  const openwrt = /openwrt|luci/i.test(d.model ?? '');
+  const level = d.mismatch || d.ports?.telnet ? 'warning' : d.model ? 'good' : 'info';
+  const title = d.mismatch ? `This is a ${d.model}, not a ${f.name}` : openwrt ? 'Found: a router running OpenWrt' : d.model ? `Found: ${d.model}` : 'A device answered, but did not say what it is';
+  return <div className={`result ${level}`} role="status">
+    <Status level={level}>{title}</Status>
+    {(d.firmware || d.revision) && <p>{d.firmware && <>Installed firmware: <b>{d.firmware}</b></>}{d.revision && <> Hardware revision reported: <b>{d.revision}</b></>}</p>}
+    {d.ports && <p>{open.length ? `Management services that answer: ${open.join(', ')}.` : 'No management service answers.'}{d.ports.telnet && ' Telnet is unencrypted. Turn it off if you can.'}</p>}
+    <p><b>Next:</b> {d.mismatch ? 'check which router is plugged in, or enter this address on the right card.' : openwrt ? 'open Router controls to manage it.' : d.model ? 'it runs its original firmware, so RouterDeck can identify it but not change it. Controls become available once it runs OpenWrt.' : 'compare the label on the router with this card. Some devices only identify themselves after a login.'}</p>
+    <div className="buttons">{openwrt && <button onClick={() => go('controls')}>Open Router controls</button>}<small>Inspected {when(d.at)}</small></div>
+  </div>;
+}
+function FleetCard({ f, reload, go }: { f: Fleet; reload: () => Promise<void>; go: PageProps['go'] }) {
   const [v, setV] = useState({ revision: f.revision, ip: f.ip, notes: f.notes, spare: f.spare });
-  const [ports, setPorts] = useState<string>();
+  const [step, setStep] = useState<string>();
   const [level, label] = VERDICT[f.verdict.status];
   const save = async () => { await api(`/fleet/${f.id}`, 'PUT', v); await reload(); };
   const inspect = async () => {
     await save();
-    const r = await api<{ detected?: Fleet['detected']; ports: Record<string, boolean>; mismatch: boolean }>(`/fleet/${f.id}/inspect`, 'POST');
-    const open = Object.entries(r.ports).filter(([, o]) => o).map(([p]) => p).join(', ') || 'none';
-    setPorts(`Open: ${open}. ${r.mismatch ? `This device says it is ${r.detected?.model}, not ${f.name}. Check the address.` : r.detected ? '' : 'It did not identify itself without a login.'}`);
-    await reload();
+    setStep(`Asking the device at ${v.ip || 'this address'} who it is. This takes about 5 seconds.`);
+    try { await api(`/fleet/${f.id}/inspect`, 'POST'); await reload(); } finally { setStep(undefined); }
   };
   return <Card title={f.name} sub={f.labelHint} action={<Status level={level}>{label}</Status>}>
     <p>{f.verdict.summary}</p>
-    <dl><dt>Firmware</dt><dd>{f.verdict.firmware}</dd><dt>Wi-Fi</dt><dd>{f.verdict.wifi}</dd><dt>Recovery</dt><dd>{f.verdict.recovery}</dd>{f.detected && <><dt>Device says</dt><dd>{[f.detected.model, f.detected.revision && `revision ${f.detected.revision}`, f.detected.firmware].filter(Boolean).join(', ')} <small>({f.detected.method})</small></dd></>}</dl>
+    <dl><dt>Firmware</dt><dd>{f.verdict.firmware}</dd><dt>Wi-Fi</dt><dd>{f.verdict.wifi}</dd><dt>Recovery</dt><dd>{f.verdict.recovery}</dd></dl>
     <div className="form"><label className="field">Revision on the label<select value={v.revision} disabled={f.revisions.length === 0} onChange={(e) => setV({ ...v, revision: e.target.value })}><option value="">Not verified</option>{f.revisions.map((r) => <option key={r}>{r}</option>)}</select></label>
       <label className="field">IP address<input value={v.ip} placeholder="192.168.x.x" onChange={(e) => setV({ ...v, ip: e.target.value })} /></label>
       <label className="field full">Notes<input value={v.notes} placeholder="Serial label, firmware version, power adapter" onChange={(e) => setV({ ...v, notes: e.target.value })} /></label></div>
     <label className="check"><input type="checkbox" checked={v.spare} onChange={(e) => setV({ ...v, spare: e.target.checked })} />This is a spare router, not my main one</label>
     <div className="buttons"><Action kind="primary" run={save} done="Saved">Save</Action><Action run={inspect}>Inspect without login</Action>{f.mac && <Action run={async () => { await api(`/fleet/${f.id}/forget`, 'POST'); await reload(); }} done="Forgotten">Forget pairing</Action>}</div>
-    {ports && <p className="note">{ports}</p>}
+    {step ? <div className="result busy" role="status"><b>Inspecting</b><p>{step}</p></div> : f.detected && <InspectResult f={f} go={go} />}
     {f.verdict.sources.length > 0 && <p className="note">Sources: {f.verdict.sources.map((u, i) => <a key={u} href={u} target="_blank" rel="noreferrer">{i > 0 && ' '}{new URL(u).hostname}</a>)}</p>}
   </Card>;
 }
-export function FleetPage({ s, reload }: PageProps) {
+export function FleetPage({ s, reload, go }: PageProps) {
   const [wrt, setWrt] = useState<string>();
   return <><div className="banner"><p>RouterDeck does not flash firmware. Record what each label says to get the right recommendation.</p><Action run={async () => { const r = await api<{ stable: string; reviewed: string; newer: boolean }>('/check/openwrt', 'POST'); setWrt(r.newer ? `OpenWrt ${r.stable} is out. These recommendations were reviewed against ${r.reviewed}.` : `OpenWrt ${r.stable} is current and matches these recommendations.`); }}>Check OpenWrt release</Action>{wrt && <p>{wrt}</p>}</div>
-    <div className="grid two">{s.fleet.map((f) => <FleetCard key={f.id} f={f} reload={reload} />)}</div></>;
+    <div className="grid two">{s.fleet.map((f) => <FleetCard key={f.id} f={f} reload={reload} go={go} />)}</div></>;
 }
 
 export function Backups({ s, reload }: PageProps) {

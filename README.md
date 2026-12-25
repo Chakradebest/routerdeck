@@ -19,9 +19,10 @@ It combines two projects:
 | Security findings | Wi-Fi security, look-alike networks, Windows Firewall, DNS, UPnP |
 | Diagnostics | Ping, DNS lookup, trace route |
 | Router records | Firmware verdict per hardware revision, with sources |
-| Identify a router without a login | Netgear and Linksys methods. Tested against simulated devices only |
+| Identify a router without a login | Proven on a real Netgear R8000. The Linksys method is tested against simulated devices only |
 | OpenWrt controls | Firewall review and fixes, ad blocking, Wi-Fi, guest network, WireGuard, router / access point / switch mode |
 | Timed rollback | The router undoes a change by itself unless you keep it within 90 seconds |
+| Help | Step-by-step guides, every page explained, problem solving, and progress from beginner to pro |
 | Connection guide | Live steps for plugging in a spare router |
 | Backup vault | Stores exported settings files with revision and SHA-256 |
 | Reports | Markdown, with an option that removes names and addresses |

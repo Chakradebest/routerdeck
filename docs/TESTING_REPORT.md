@@ -1,10 +1,10 @@
 # Testing report
 
-24 December 2026, version 0.2.0, Windows 11, Node.js 24.13.
+24 December 2026, version 0.3.0, Windows 11, Node.js 24.13.
 
 ## Automated
 
-34 unit and integration tests pass: parsing, analysis, safety rules, session checks, change plans, firewall review, WireGuard files, backups, reports, and telling the main network apart from a spare router.
+36 unit and integration tests pass: parsing, analysis, safety rules, session checks, change plans, firewall review, WireGuard files, backups, reports, and telling the main network apart from a spare router.
 
 ## Live, against a virtual OpenWrt 25.12.7 router
 
@@ -25,6 +25,12 @@
 
 The full flow was also clicked through in the interface.
 
+## Physical routers
+
+| Device | Result |
+|---|---|
+| Netgear R8000 | Identified by cable without a login as R8000, firmware V1.0.5.88_10.1.88. HTTP and HTTPS answer, Telnet and SSH do not. This PC kept its internet over Wi-Fi |
+
 ## Long runs
 
 | Run | Result |
@@ -44,7 +50,8 @@ The full flow was also clicked through in the interface.
 
 ## Not tested
 
-- **Any physical project router.** Identification of a real Netgear, Linksys or PIX-LINK device is unproven.
+- Identification of a real Linksys or PIX-LINK device.
+- Controls on any physical router. The R8000 still runs Netgear firmware.
 - Real Wi-Fi radios, and clients joining the guest network.
 - Traffic through a real VPN. Only the interface was checked.
 - Guest isolation with real devices.

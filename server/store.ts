@@ -61,6 +61,16 @@ export class Store {
   nameDevice(mac: string, name: string) { this.db.prepare('UPDATE device SET name=? WHERE mac=?').run(name, mac); }
   labelDevice(mac: string, label: string) { return this.db.prepare('UPDATE device SET label=? WHERE mac=?').run(label || null, mac).changes > 0; }
 
+  /** What has really been done in this installation. The Help page shows progress from this. */
+  milestones() {
+    const has = (sql: string) => this.db.prepare(`SELECT EXISTS(${sql}) x`).get()!.x === 1;
+    return {
+      scan: this.setting('baseline', false), named: has('SELECT 1 FROM device WHERE label IS NOT NULL'), report: has("SELECT 1 FROM audit WHERE action='Exported a report'"),
+      recorded: has("SELECT 1 FROM fleet WHERE ip<>'' AND spare=1"), inspected: has('SELECT 1 FROM fleet WHERE detected IS NOT NULL'), backup: has('SELECT 1 FROM backup'),
+      connected: has("SELECT 1 FROM audit WHERE action='Connected to a router'"), kept: has("SELECT 1 FROM change WHERE outcome='kept'"), undone: has("SELECT 1 FROM change WHERE outcome='undone'"),
+    };
+  }
+
   notify(severity: string, title: string, detail: string) { this.db.prepare('INSERT INTO notice(ts,severity,title,detail) VALUES(?,?,?,?)').run(Date.now(), severity, title, detail); }
   notices() { return this.db.prepare('SELECT * FROM notice ORDER BY ts DESC LIMIT 100').all() as unknown as Notice[]; }
   readNotices() { this.db.exec('UPDATE notice SET read=1'); }

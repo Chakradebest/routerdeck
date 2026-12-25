@@ -123,11 +123,12 @@ export class Engine {
     await this.guard(d.ip, id);
     const [ssh, telnet, http, https] = await Promise.all([22, 23, 80, 443].map((p) => portOpen(d.ip, p)));
     const detected = http ? await identify(`http://${d.ip}`) : undefined;
-    this.store.setDetected(id, detected);
     this.store.audit('Inspected a device', `${d.name} at ${d.ip}`);
     if (telnet) this.store.notify('critical', `Telnet is open on ${d.name}`, 'Telnet sends passwords unencrypted. Turn it off if the device allows it.');
     const mismatch = detected?.model !== undefined && !MODELS.find((m) => m.id === id)!.match.test(detected.model) && !/openwrt|luci|tomato/i.test(detected.model);
-    return { detected, ports: { ssh, telnet, http, https }, mismatch };
+    const ports = { ssh, telnet, http, https };
+    this.store.setDetected(id, { ...(detected ?? { method: '', at: Date.now() }), ports, mismatch });
+    return { detected, ports, mismatch };
   }
 
   devices(): LanDevice[] {
@@ -158,7 +159,7 @@ export class Engine {
       stability: { gateway: summarise('Router', this.store.pings('gateway', since)), internet: summarise('Internet', this.store.pings('internet', since)) },
       fleet: this.store.fleet().map((d) => { const m = MODELS.find((x) => x.id === d.id)!; return { ...d, managed: this.managed.view(d.id), verdict: verdictFor(d.id, d.revision), revisions: Object.keys(m.revisions), labelHint: m.labelHint }; }),
       notices: this.store.notices(), backups: this.store.backups(), audit: this.store.audits(), protectedMacs: this.protectedMacs(), scanning: this.busy.has('scan'),
-      ports: this.ports, internetVia: this.internetVia, onMain: this.onMain, pending: this.managed.pending, changes: this.store.changes(), options: Managed.options,
+      ports: this.ports, internetVia: this.internetVia, onMain: this.onMain, pending: this.managed.pending, changes: this.store.changes(), options: Managed.options, milestones: this.store.milestones(),
       health: { startedAt: this.startedAt, memoryMb: Math.round(process.memoryUsage().rss / 1048576) },
     };
   }

@@ -1,6 +1,6 @@
 # Hardware inventory
 
-Nothing here has been physically checked yet. Values come from public databases and apply only once the label confirms the revision.
+The R8000 has identified itself over the network (see below). The others have not been checked yet. Values come from public databases and apply only once the label confirms the revision.
 
 | Device | Possible hardware | CPU | RAM | Flash | Wi-Fi | Ethernet |
 |---|---|---|---|---|---|---|
@@ -15,11 +15,16 @@ Nothing here has been physically checked yet. Values come from public databases 
 
 Sources: OpenWrt Table of Hardware ([data export](https://openwrt.org/toh.json)), [DeviWiki](https://deviwiki.com/wiki/Netgear_R8000), [FreshTomato](https://wiki.freshtomato.org/doku.php/hardware_compatibility), [TechInfoDepot](https://techinfodepot.shoutwiki.com/wiki/PIX-LINK).
 
+## Confirmed on the actual devices
+
+| Device | Confirmed | How |
+|---|---|---|
+| Netgear R8000 | Model R8000, not R8000P. Firmware V1.0.5.88_10.1.88 | The router's own information page, 24 December 2026 |
+
 ## Still to verify by hand
 
 | Check | Why it matters |
 |---|---|
-| R8000: exact model on the label | R8000P images and R8000 images are not interchangeable |
 | **R8000: voltage printed on the router and on its adapter** | Sources conflict: OpenWrt lists 19 V 3.16 A, DeviWiki lists 12 V 5 A. **The label decides. Do not power it with a mismatched adapter.** |
 | EA6900: V1.0, V1.1 or V2 | v1.x is Broadcom, v2 is MediaTek |
 | EA6900: installed firmware version | New Linksys versions block third-party images |
