@@ -33,7 +33,7 @@ test('installation is refused unless everything is confirmed and in place', asyn
     await assert.rejects(e.flash('openwrt', 'yes'), /INSTALL R8000/);
     await assert.rejects(e.flash('openwrt', 'INSTALL R8000'), /Not ready/);
     await assert.rejects(e.flash('stock', 'INSTALL R8000'), /Not ready/);
-    await assert.rejects(new Firmware(dir).flash('openwrt', 'aa:bb:cc:dd:ee:ff', 'Ethernet'), /Prepare the files/);
+    await assert.rejects(new Firmware(dir).flash('openwrt', 'aa:bb:cc:dd:ee:ff', 'Ethernet'), process.platform === 'win32' ? /Prepare the files/ : /Windows only/);
     assert.throws(() => e.finishFlash());
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

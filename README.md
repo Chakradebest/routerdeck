@@ -1,58 +1,48 @@
+<img src="design/icons/png/signature.png" width="96" alt="">
+
 # RouterDeck
 
-A Windows app that monitors a home network and manages spare OpenWrt routers, with every change confirmed and automatically undone if it goes wrong. It also tracks a project to give several old routers better firmware.
+Set up, protect and understand your routers. A free, offline desktop app for Windows, Mac and Linux.
 
-It combines two projects:
+- **One next step at a time.** Plug a router in, and the app finds out what it is and guides you until it is done.
+- **For beginners and professionals.** Switch between Simple and Pro whenever you like.
+- **Safe to try.** A change on a router undoes itself unless you keep it. Your main router is never touched.
 
-- **Project 05, manager for existing routers:** working.
-- **Project 04, custom router ecosystem:** controls work on a virtual OpenWrt router. No physical router has been flashed.
+## What it does
 
-## What works
-
-| Feature | Notes |
+| | |
 |---|---|
-| Internet and router delay, jitter and loss | One ping to each every 10 seconds, 30 days of history |
-| Wi-Fi scan, signal, channel load, interference | Recognises your own access points and leaves them out of the load |
-| Connected devices and network map | New arrivals are announced after the first scan |
-| Bandwidth | This PC only |
-| DNS check | Speed, ad blocking, invented answers |
-| Security findings | Wi-Fi security, look-alike networks, Windows Firewall, DNS, UPnP |
-| Diagnostics | Ping, DNS lookup, trace route |
-| Router records | Firmware verdict per hardware revision, with sources |
-| Identify a router without a login | Proven on a real Netgear R8000. The Linksys method is tested against simulated devices only |
-| Firmware installation | Netgear R8000 only: OpenWrt, or back to Netgear's own. No Netgear login needed. Run once on a real router |
-| Filtering | Switches for ads, trackers, malware, adult sites, gambling, social networks and more, plus your own lists |
-| Protection | Firewall review and fixes, shield against malicious addresses, device check for open services |
-| Wi-Fi | WPA2, WPA3, both, WPA/WPA2 or Enhanced Open, guest network, password generator |
-| Operating modes | Router, repeater, extender, access point, switch |
-| WireGuard VPN | From your provider's file |
-| Timed rollback | The router undoes a change by itself unless you keep it within 90 seconds |
-| Help | Step-by-step guides, every page explained, problem solving, and progress from beginner to pro |
-| Connection guide | Live steps for plugging in a spare router |
-| Backup vault | Stores exported settings files with revision and SHA-256 |
-| Reports | Markdown, with an option that removes names and addresses |
-
-## What it does not do
-
-It installs firmware on the Netgear R8000 only, and never signs in to a router with original firmware or FreshTomato. The main router is protected by its hardware address: the app refuses to open its management page. It is not a virus scanner, and mesh mode is not built.
+| **Any router** | Looks up 3,186 models from 450 brands and tells you what each can do |
+| **Netgear R8000** | Installs OpenWrt from the app, without a Netgear login, and can go back |
+| **Routers with OpenWrt** | Wi-Fi, WPA2 and WPA3, filtering, protection, guest network, VPN, and router, repeater, extender or access point mode |
+| **Other routers** | Step-by-step help for using them with their own firmware |
+| **Your network** | Devices, speed, Wi-Fi around you, a safety checkup and tests |
+| **Your taste** | 12 themes, light and dark, 8 app icons |
 
 ## Install
 
-Needs Windows 11, an English netsh and [Node.js 24 or newer](https://nodejs.org).
+Download the file for your computer from [Releases](https://github.com/Chakradebest/routerdeck/releases). Nothing else is needed.
 
-```powershell
-npm ci
-npm test
-npm run build
-powershell -ExecutionPolicy Bypass -File scripts\install.ps1
-```
+| Computer | File | First start |
+|---|---|---|
+| Windows 10 or 11 | `windows-setup.exe` | "Windows protected your PC": choose **More info**, then **Run anyway** |
+| Mac | `mac.dmg` | Drag it to Applications. If macOS refuses, open System Settings > Privacy & Security and choose **Open Anyway** |
+| Linux | `.AppImage` or `.deb` | AppImage: allow it to run as a program first |
 
-Then open **RouterDeck** from the Start menu. See [INSTALLATION.md](docs/INSTALLATION.md) for updating and removal.
+The warnings appear because the app has no paid certificate.
 
-## Built on
+**Only when you replace the firmware of an R8000,** the app also downloads Netgear's own firmware as your way back, and asks you to install the free [Npcap](https://npcap.com) driver. Their licences do not allow anyone else to include them. This step works on Windows only.
 
-[OpenWrt](https://openwrt.org), [adblock and banIP](https://github.com/openwrt/packages) by Dirk Brenken, blocklists by [AdGuard](https://github.com/AdguardTeam/AdGuardSDNSFilter), [HaGeZi](https://github.com/hagezi/dns-blocklists), [OISD](https://oisd.nl), [CERT Polska](https://cert.pl) and others, [nmrpflash](https://github.com/jclehner/nmrpflash), and the EFF word list (CC BY 3.0 US). The router and the app download these from their own projects. Each keeps its own licence.
+## Good to know
 
-## Documentation
+- Tested on real hardware: installing OpenWrt on one R8000, and extender mode with its own Wi-Fi. Everything else was tested on a virtual router. See the [testing report](docs/TESTING_REPORT.md).
+- It is not a virus scanner.
+- Accounts and access from outside your home are planned for version 3.
 
-[Connecting routers](docs/CONNECTING_ROUTERS.md) · [Hardware inventory](docs/HARDWARE_INVENTORY.md) · [Compatibility](docs/HARDWARE_COMPATIBILITY.md) · [Firmware matrix](docs/FIRMWARE_MATRIX.md) · [System architecture](docs/SYSTEM_ARCHITECTURE.md) · [Network architecture](docs/NETWORK_ARCHITECTURE.md) · [Security](docs/SECURITY.md) · [Recovery](docs/RECOVERY_GUIDE.md) · [API](docs/API_DOCUMENTATION.md) · [Roadmap](docs/DEVELOPMENT_ROADMAP.md) · [Testing](docs/TESTING_REPORT.md) · [Changelog](docs/CHANGELOG.md)
+## For developers
+
+Node.js 24. `npm ci`, `npm test`, `npm run app`. Installers: run the Release workflow, or `npm run dist` for your own system.
+
+[Architecture](docs/SYSTEM_ARCHITECTURE.md) · [Security](docs/SECURITY.md) · [API](docs/API_DOCUMENTATION.md) · [Compatibility](docs/HARDWARE_COMPATIBILITY.md) · [Recovery](docs/RECOVERY_GUIDE.md) · [Roadmap](docs/DEVELOPMENT_ROADMAP.md) · [Changelog](docs/CHANGELOG.md)
+
+Built with OpenWrt, adblock and banIP by Dirk Brenken, nmrpflash, Electron, and blocklists by AdGuard, HaGeZi, OISD and others. Router list: OpenWrt Table of Hardware (CC BY-SA 4.0) and FreshTomato. Not made or approved by the router brands named here.

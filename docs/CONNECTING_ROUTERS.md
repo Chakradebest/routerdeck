@@ -1,6 +1,6 @@
 # Connecting a spare router
 
-The routers do not need internet. A cable to this PC is enough. The app shows these steps with live checks under **Connect a router**.
+The routers do not need internet. A cable to this PC is enough. The app does all of this under **My routers > Add a router**. This page explains what happens.
 
 1. **Keep Wi-Fi as the PC's internet.** Windows prefers a cable even when the router behind it has no internet. Run once in PowerShell as administrator:
    ```powershell

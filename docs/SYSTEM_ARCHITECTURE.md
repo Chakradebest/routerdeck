@@ -2,10 +2,11 @@
 
 ```mermaid
 flowchart TB
-  UI[Dashboard<br>React] -->|loopback HTTP, session token| API[API server<br>Node.js]
+  WIN[Desktop window<br>Electron] --> UI[Interface<br>React]
+  UI -->|loopback HTTP, session token| API[API server]
   API --> ENG[Engine<br>schedules, analysis, findings]
   ENG --> DB[(SQLite)]
-  ENG --> PC[PC collectors<br>Wi-Fi, ping, DNS, traffic]
+  ENG --> PC[System readers<br>Windows, macOS, Linux]
   ENG --> ID[Identify without login<br>Netgear, Linksys]
   ENG --> AD[Managed routers<br>plan, apply, keep]
   AD --> OW[OpenWrt<br>ubus over pinned HTTPS]
@@ -22,32 +23,24 @@ Solid lines are built. Dotted lines are planned.
 
 | Path | Job |
 |---|---|
+| `desktop/` | Window, tray, icon, moving old data, protected storage for passwords |
+| `server/app.ts` | Starts the engine on a free private port |
+| `server/platform/` | Reads the network of each system. `parse.ts` turns every system's output into one shape |
 | `server/safety.ts` | Decides which addresses may be contacted. Fails closed |
-| `server/collect.ts` | Reads Windows network state, ping, DNS, SSDP |
-| `server/inspect.ts` | Identifies a router from pages that need no login |
-| `server/openwrt.ts` | OpenWrt client: sign-in, reading, staged changes |
-| `server/filters.ts` | Filter switches mapped to list projects |
-| `server/firmware.ts`, `server/platform/flash.ps1` | Verified files and guarded installation |
-| `server/scan.ts` | Check of devices for open services |
-| `server/changes.ts` | Pure functions: change plans, previews, firewall review |
-| `server/managed.ts` | Connections and the apply, keep, undo flow |
-| `server/analysis/` | Pure functions: parsing, channel load, stability, security |
-| `server/compat.ts` | Firmware verdict per model and revision, with sources |
-| `server/engine.ts` | Schedules and current state |
-| `server/store.ts` | SQLite storage |
-| `server/http.ts` | API, session and static files |
-| `web/src/` | Dashboard |
+| `server/catalog.ts`, `compat.ts` | What each router can do |
+| `server/openwrt.ts`, `changes.ts`, `managed.ts` | OpenWrt client, change plans, and the apply, keep, undo flow |
+| `server/filters.ts`, `firmware.ts`, `scan.ts` | Filter switches, firmware installation, device check |
+| `web/src/journey.ts` | The step system: what is done and what comes next |
+| `tools/` | Builds the app, icons, catalogue and the files inside the Windows installer |
 
 ## Technology choices
 
 | Choice | Reason |
 |---|---|
-| Runs on the PC, not on a router | The oldest routers have 32 MB RAM, and the main router must not be touched |
-| Node.js 24, no runtime packages | Runs TypeScript directly and includes SQLite, so there is no server dependency to patch |
-| React and Vite | Build-time only. Everything ships as static files |
-| SQLite | One file, no service. Node still labels its module experimental |
-| Polling every 5 seconds | Simpler than WebSockets and enough for this data |
-| No agent on routers | OpenWrt already has ubus, and small devices have no room |
+| Electron | Carries its own Node.js and SQLite, so one engine runs on all three systems and users install one file |
+| Engine on 127.0.0.1 with a random port and token | The window is an ordinary web page without system access |
+| Catalogue inside the app | Works offline. `npm run catalog` refreshes it |
+| No update service | The app contacts nothing by itself except ping and DNS checks |
 
 ## How a change works
 

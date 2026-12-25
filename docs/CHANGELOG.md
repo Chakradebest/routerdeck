@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0, 25 December 2026
+
+- Desktop app for Windows, macOS and Linux. No Node.js or browser needed.
+- New layout with four places, one next step per router, and Simple and Pro levels.
+- Catalogue of 3,186 routers from OpenWrt's hardware table, and automatic discovery on the cable.
+- Any number of routers, of any brand.
+- OpenWrt for the R8000 and the installation tool come with the Windows installer.
+- 12 themes, 8 app icons, optional background watching, start with the computer, and stored sign-in protected by the system.
+
 ## 0.4.1, 24 December 2026
 
 - Set up all Wi-Fi at once: one form for every free radio, with fixed channels each radio supports.

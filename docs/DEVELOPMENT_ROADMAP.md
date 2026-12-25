@@ -9,7 +9,7 @@
 | 3 Architecture | Done | |
 | 4 Interface | Working, on real data | |
 | 5 Backend | Working, with an OpenWrt adapter | |
-| 6 First router (R8000) | Image, tool and way back ready | Owner installs Npcap and presses Install |
+| 6 First router (R8000) | Done. OpenWrt installed, extender mode works | |
 | 7 Networking controls | Working on a virtual router | Repeat on the R8000 |
 | 8 Security controls | Working on a virtual router | Repeat on the R8000 |
 | 9 More routers | Not started | Phase 7 |
@@ -29,8 +29,12 @@
 | Ad and tracker blocking | Working for OpenWrt |
 | Change with confirmation and rollback | Working for OpenWrt. Not possible on original firmware |
 
+## Version 3: accounts and access from anywhere
+
+Not started. The plan is a private tunnel between your devices, such as WireGuard, instead of opening a router to the internet. Before building it, these need decisions: who runs the meeting point, two-step sign-in, how a lost phone is locked out, and which changes are allowed from afar.
+
 ## Next steps
 
-1. Record the five labels in the app.
-2. Connect each router by cable and identify it with its original firmware.
-3. Rehearse R8000 recovery detection, then ask for approval to flash.
+1. Connect the EA6900, E2500, E900 and PIX-LINK and record what they report.
+2. Try repeater mode and filtering on the real R8000.
+3. Add installation for more routers, one at a time, each with a checked way back.

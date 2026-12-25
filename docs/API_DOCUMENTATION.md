@@ -1,6 +1,6 @@
 # API
 
-Base address `http://127.0.0.1:47800/api`. For the dashboard's own use. All calls need the session cookie. Everything except GET also needs the header `x-routerdeck: 1`. Errors return `{ "error": "message" }`.
+Base address `http://127.0.0.1:<port>/api`, with a port chosen at each start. For the dashboard's own use. All calls need the session cookie. Everything except GET also needs the header `x-routerdeck: 1`. Errors return `{ "error": "message" }`.
 
 | Method and path | Purpose |
 |---|---|
@@ -13,9 +13,14 @@ Base address `http://127.0.0.1:47800/api`. For the dashboard's own use. All call
 | POST `/diagnose` | `{ kind: "ping" \| "dns" \| "trace", host }` |
 | PUT `/devices/:mac` | `{ label }` |
 | POST `/devices/:mac/protect` | Never inspect this device |
+| GET `/catalog?q=` | Look up routers |
+| POST `/discover` | Find and identify a router on the cable |
+| POST `/network/prefer-wifi` | Keep the internet on Wi-Fi. Windows asks for permission |
+| POST `/fleet`, DELETE `/fleet/:id` | Add `{ model }`, or remove from the list |
+| PUT `/prefs` | Theme, level, icon and background settings |
 | PUT `/fleet/:id` | `{ revision, ip, notes, spare }` |
 | POST `/fleet/:id/inspect` | Identify without a login |
-| POST `/fleet/:id/connect` | `{ password, allowHttp }`. OpenWrt only |
+| POST `/fleet/:id/connect` | `{ password, remember, saved, allowHttp }`. OpenWrt only |
 | POST `/fleet/:id/disconnect`, `/forget` | End the session, or also forget the pairing |
 | POST `/fleet/:id/plan` | `{ kind, params }`. Returns a preview, sends nothing |
 | POST `/fleet/:id/password` | `{ password }`. Takes effect at once |
@@ -32,6 +37,6 @@ Base address `http://127.0.0.1:47800/api`. For the dashboard's own use. All call
 | POST `/notices/read` | Mark notifications read |
 | POST `/shutdown` | Stop the app |
 
-Fleet ids: `r8000`, `ea6900`, `e2500`, `e900`, `pixlink`, `other`.
+Fleet ids are created with POST `/fleet`. Models are the five guided ones, `other`, or a catalogue key from `/catalog`.
 
 Change kinds: `dns-filter`, `filters`, `block-sites`, `shield`, `wifi`, `guest`, `mode`, `vpn`, `close-wan`, `disable-rule`, `upnp-off`. Only `/change/apply`, `/password`, `/allowed` and `/firmware/flash` change a router.
