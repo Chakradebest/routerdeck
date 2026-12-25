@@ -74,10 +74,10 @@ test('WireGuard files are parsed strictly', () => {
 });
 test('a spare router that takes over the internet route is not mistaken for the main one', () => {
   const v = interpretNetwork({
-    routes: [{ alias: 'Wi-Fi', index: 1, gw: '192.168.1.1', metric: 35 }, { alias: 'Ethernet', index: 2, gw: '192.168.1.1', metric: 5 }],
-    ips: [{ index: 1, ip: '192.168.1.20', prefix: 24 }, { index: 2, ip: '192.168.1.100', prefix: 24 }], dns: [], profiles: [], fw: [],
-    adapters: [{ name: 'Wi-Fi', index: 1, desc: '', up: true, wired: false, metric: 35 }, { name: 'Ethernet', index: 2, desc: '', up: true, wired: true, metric: 5 }],
-    neigh: [{ index: 1, ip: '192.168.1.1', mac: 'AA-00-00-00-00-01', state: 'Reachable' }, { index: 2, ip: '192.168.1.1', mac: 'BB-00-00-00-00-01', state: 'Reachable' }],
+    routes: [{ alias: 'Wi-Fi', index: '1', gw: '192.168.1.1', metric: 35 }, { alias: 'Ethernet', index: '2', gw: '192.168.1.1', metric: 5 }],
+    ips: [{ index: '1', ip: '192.168.1.20', prefix: 24 }, { index: '2', ip: '192.168.1.100', prefix: 24 }], dns: [], profiles: [], fw: [],
+    adapters: [{ name: 'Wi-Fi', index: '1', desc: '', up: true, wired: false, metric: 35 }, { name: 'Ethernet', index: '2', desc: '', up: true, wired: true, metric: 5 }],
+    neigh: [{ index: '1', ip: '192.168.1.1', mac: 'AA-00-00-00-00-01', state: 'Reachable' }, { index: '2', ip: '192.168.1.1', mac: 'BB-00-00-00-00-01', state: 'Reachable' }],
   }, ['aa:00:00:00:00:01']);
   assert.equal(v.info!.interfaceAlias, 'Wi-Fi');
   assert.equal(v.internetVia, 'Ethernet');

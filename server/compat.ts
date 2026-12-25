@@ -64,13 +64,3 @@ export const MODELS: Model[] = [
     unknown: 'Can be managed once it runs OpenWrt. Check its support on openwrt.org first.', revisions: {},
   },
 ];
-
-export const modelById = (id: string) => MODELS.find((m) => m.id === id);
-export const isKnownRevision = (id: string, revision: string) => revision === '' || Object.hasOwn(modelById(id)?.revisions ?? {}, revision);
-
-export function verdictFor(id: string, revision: string): Verdict {
-  const model = modelById(id);
-  if (!model) throw new Error(`Unknown model ${id}`);
-  const hit = isKnownRevision(id, revision) ? model.revisions[revision] : undefined;
-  return hit ?? { status: 'unknown', summary: model.unknown, firmware: 'Undecided until the revision is verified', wifi: 'Undecided', recovery: 'Undecided', sources: [] };
-}

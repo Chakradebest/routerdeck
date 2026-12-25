@@ -6,7 +6,8 @@ import { summarise } from '../server/analysis/stability.ts';
 import { securityFindings } from '../server/analysis/security.ts';
 import { parsePing, subnetHosts } from '../server/collect.ts';
 import { parseGeneric, parseJnap, parseNetgear } from '../server/inspect.ts';
-import { MODELS, verdictFor } from '../server/compat.ts';
+import { MODELS } from '../server/compat.ts';
+import { modelInfo } from '../server/catalog.ts';
 import type { AccessPoint } from '../server/types.ts';
 
 const INTERFACES = `
@@ -148,10 +149,10 @@ test('device replies are parsed, and unknown replies are not guessed', () => {
 
 test('no revision means no firmware recommendation, for every model', () => {
   for (const m of MODELS) {
-    assert.equal(verdictFor(m.id, '').status, 'unknown');
-    assert.match(verdictFor(m.id, '').firmware, /Undecided/);
+    assert.equal(modelInfo(m.id)!.verdict('').status, 'unknown');
+    assert.match(modelInfo(m.id)!.verdict('').firmware, /Depends/);
     for (const [rev, v] of Object.entries(m.revisions)) assert.ok(v.sources.length > 0, `${m.id} ${rev} has no source`);
   }
-  assert.equal(verdictFor('ea6900', 'constructor').status, 'unknown');
-  assert.notEqual(verdictFor('e2500', 'v3').status, verdictFor('e2500', 'v4').status);
+  assert.equal(modelInfo('ea6900')!.verdict('constructor').status, 'unknown');
+  assert.notEqual(modelInfo('e2500')!.verdict('v3').status, modelInfo('e2500')!.verdict('v4').status);
 });

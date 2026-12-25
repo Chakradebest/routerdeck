@@ -1,28 +1,112 @@
 {
   "name": "routerdeck",
-  "version": "0.4.1",
+  "version": "1.0.0",
   "private": true,
-  "description": "Network monitor and OpenWrt router manager for Windows, with confirmed and self-undoing changes",
+  "description": "Set up, protect and understand your routers. Offline desktop app for Windows, Mac and Linux.",
   "type": "module",
   "engines": {
     "node": ">=24"
   },
   "scripts": {
-    "dev": "vite web",
-    "build": "tsc --noEmit && vite build web",
-    "start": "node server/main.ts",
+    "typecheck": "tsc --noEmit",
     "test": "node --test \"test/*.test.ts\"",
-    "typecheck": "tsc --noEmit"
+    "icons": "node tools/icons.mjs",
+    "catalog": "node tools/build-catalog.mjs",
+    "bundle": "node tools/fetch-bundle.mjs",
+    "build": "tsc --noEmit && node tools/build-app.mjs",
+    "dev": "npm run build && node --env-file-if-exists=.env.dev server/main.ts",
+    "app": "npm run build && electron .",
+    "smoke": "electron . --smoke",
+    "dist": "npm run build && npm run bundle && electron-builder --publish never"
   },
   "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
     "lucide-react": "^1.96.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.6"
+  },
+  "main": "app/main.mjs",
+  "author": "Chakradebest",
+  "homepage": "https://github.com/Chakradebest/routerdeck",
+  "build": {
+    "appId": "com.chakradebest.routerdeck",
+    "productName": "RouterDeck",
+    "directories": {
+      "output": "release",
+      "buildResources": "design/build"
+    },
+    "files": [
+      "app/**",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "bundle",
+        "to": "bundle"
+      }
+    ],
+    "asar": true,
+    "electronLanguages": [
+      "en-US"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "RouterDeck-${version}-windows-setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "deleteAppDataOnUninstall": false
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "category": "public.app-category.utilities",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "artifactName": "RouterDeck-${version}-mac.${ext}"
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "Network",
+      "maintainer": "Chakradebest <174377594+Chakradebest@users.noreply.github.com>",
+      "artifactName": "RouterDeck-${version}-linux.${ext}"
+    }
   }
 }

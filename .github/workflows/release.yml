@@ -1,0 +1,75 @@
+name: Release
+
+# Builds every installer, starts each one's app as a test, and puts them in a draft release.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: Windows
+            app: release/win-unpacked/RouterDeck.exe --smoke
+          - os: macos-latest
+            name: Mac
+            app: release/mac-universal/RouterDeck.app/Contents/MacOS/RouterDeck --smoke
+          - os: ubuntu-22.04
+            name: Linux
+            app: xvfb-run -a release/linux-unpacked/routerdeck --smoke --no-sandbox
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - run: ls -l release
+        shell: bash
+      # Windows programs without a console return at once, so their exit code is waited for.
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $p = Start-Process release/win-unpacked/RouterDeck.exe -ArgumentList '--smoke' -PassThru -Wait -RedirectStandardOutput smoke.txt
+          Get-Content smoke.txt
+          exit $p.ExitCode
+      - if: runner.os != 'Windows'
+        run: ${{ matrix.app }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            release/*.exe
+            release/*.dmg
+            release/*.AppImage
+            release/*.deb
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: built
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="v$(node -p "require('./package.json').version")"
+          cd built && find . -type f -exec mv -n {} . \; ; sha256sum RouterDeck-* > SHA256SUMS.txt; ls -l
+          [ "$(ls RouterDeck-* | wc -l)" = 4 ]
+          for id in $(gh api "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.draft and .tag_name == \"$version\") | .id"); do gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/$id"; done
+          gh release create "$version" RouterDeck-* SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "RouterDeck $version" --notes-file ../docs/RELEASE_NOTES.md

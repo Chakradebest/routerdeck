@@ -1,1 +1,1 @@
-{ "version": "0.0.1", "configurations": [ { "name": "routerdeck", "runtimeExecutable": "node", "runtimeArgs": ["--env-file-if-exists=.env.dev", "server/main.ts"], "port": 47801 } ] }
+{ "version": "0.0.1", "configurations": [ { "name": "routerdeck", "runtimeExecutable": "node", "runtimeArgs": ["server/main.ts"], "port": 47801 } ] }

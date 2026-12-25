@@ -2,8 +2,10 @@ import * as collect from './collect.ts';
 import { analyseBand, ownNetworks } from './analysis/channels.ts';
 import { securityFindings } from './analysis/security.ts';
 import { summarise } from './analysis/stability.ts';
-import { MODELS, OPENWRT_REVIEWED, verdictFor } from './compat.ts';
-import { identify, portOpen } from './inspect.ts';
+import { catalogInfo, guessModel, modelInfo, OPENWRT_REVIEWED } from './catalog.ts';
+import { run } from './platform/exec.ts';
+import { system } from './platform/index.ts';
+import { describeUpnp, identify, portOpen } from './inspect.ts';
 import { assertInspectable, isPrivateIPv4, normaliseMac, sameRouter } from './safety.ts';
 import { Managed } from './managed.ts';
 import type { Store } from './store.ts';
@@ -22,7 +24,7 @@ export class Engine {
   private timers: NodeJS.Timeout[] = []; private stopTraffic?: () => void; private outage = 0;
   private busy = new Set<string>();
   private store: Store; readonly startedAt = Date.now(); readonly managed: Managed; readonly firmware: Firmware; doorScan?: { done: number; total: number };
-  constructor(store: Store, dataDir = '.') { this.store = store; this.firmware = new Firmware(dataDir); this.managed = new Managed(store, (ip, id) => this.guard(ip, id)); }
+  constructor(store: Store, dataDir = '.', bundleDir?: string) { this.store = store; this.firmware = new Firmware(dataDir, bundleDir); this.managed = new Managed(store, (ip, id) => this.guard(ip, id)); }
 
   start() {
     this.firmware.checkNpcap();
@@ -129,7 +131,7 @@ export class Engine {
     if (detected?.model === 'R8000' && d.spare) this.store.setSetting('r8000Mac', mac);
     this.store.audit('Inspected a device', `${d.name} at ${d.ip}`);
     if (telnet) this.store.notify('critical', `Telnet is open on ${d.name}`, 'Telnet sends passwords unencrypted. Turn it off if the device allows it.');
-    const mismatch = detected?.model !== undefined && !MODELS.find((m) => m.id === id)!.match.test(detected.model) && !/openwrt|luci|tomato/i.test(detected.model);
+    const mismatch = detected?.model !== undefined && !modelInfo(d.model)!.matches(detected.model) && !/openwrt|luci|tomato/i.test(detected.model);
     const ports = { ssh, telnet, http, https };
     this.store.setDetected(id, { ...(detected ?? { method: '', at: Date.now() }), ports, mismatch });
     return { detected, ports, mismatch };
@@ -148,7 +150,34 @@ export class Engine {
     } finally { this.doorScan = undefined; }
   }
 
-  firmwareChecks() { this.firmware.checkNpcap(); return this.firmware.checks(this.store.fleet().find((f) => f.id === 'r8000'), this.ports, this.internetVia, this.store.setting<string | undefined>('r8000Mac', undefined)); }
+  private r8000 = () => this.store.fleet().find((f) => f.model === 'r8000');
+  /** Looks for a router on the cable and asks it who it is. Changes nothing on it. */
+  async discover() {
+    const v = await collect.networkInfo(this.protectedMacs()), port = v.ports.find((p) => p.connected);
+    this.ports = v.ports; this.internetVia = v.internetVia; this.onMain = v.onMain;
+    if (!port) return { found: false as const, reason: 'cable' as const };
+    const ip = port.gateway || port.neighbours.find((n) => isPrivateIPv4(n.ip))?.ip;
+    if (!ip) return { found: false as const, reason: port.address === '' || port.address.startsWith('169.254.') ? 'address' as const : 'router' as const };
+    // The owner states in the setup that this is a spare router. Protected routers are still refused.
+    const mac = assertInspectable(ip, { neighbours: v.neighbours, gateways: v.gateways, protectedMacs: this.protectedMacs(), spare: true });
+    let detected = (await portOpen(ip, 80)) ? await identify(`http://${ip}`) : undefined;
+    if (!detected) for (const h of await collect.ssdpSearch(2500, port.address)) if (h.ip === ip) { const d = await describeUpnp(ip, h.location); if (d) { detected = { ...d, at: Date.now() }; break; } }
+    const openwrt = /openwrt|luci/i.test(detected?.model ?? ''), known = this.store.fleet().find((f) => f.mac === mac || (f.ip === ip && detected?.model && modelInfo(f.model)!.guided && modelInfo(f.model)!.matches(detected.model)));
+    return { found: true as const, ip, detected, openwrt, existing: known?.id, suggestion: detected?.model ? guessModel(detected.model) : undefined };
+  }
+  /** Keeps this computer's internet on Wi-Fi while a cable goes to a router without internet. */
+  async preferWifi() {
+    if (system.name !== 'windows') throw new Error(system.name === 'macos' ? 'Open System Settings > Network, choose Set Service Order from the menu, and drag Wi-Fi above Ethernet.' : 'Run: nmcli connection modify "your wired connection" ipv4.route-metric 5000');
+    const port = this.ports.find((p) => p.connected) ?? this.ports[0];
+    if (!port) throw new Error('No wired network port was found.');
+    const inner = `Set-NetIPInterface -InterfaceAlias ''${port.name.replaceAll("'", "''''")}'' -InterfaceMetric 500`;
+    const { code } = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `$ErrorActionPreference='Stop'; Start-Process powershell.exe -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '-NoProfile -Command "${inner}"'`], 120_000).catch(() => ({ code: 1 }));
+    await this.refreshNetwork();
+    if (code !== 0 || (this.ports.find((p) => p.name === port.name)?.metric ?? 0) < 200) throw new Error('Windows did not allow the change. Press the button again and choose Yes.');
+    this.store.audit('Kept the internet on Wi-Fi', port.name);
+  }
+
+  firmwareChecks() { this.firmware.checkNpcap(); return this.firmware.checks(this.r8000(), this.ports, this.internetVia, this.store.setting<string | undefined>('r8000Mac', undefined)); }
   async flash(kind: ImageKind, confirm: string) {
     if (confirm !== 'INSTALL R8000') throw new Error('Type INSTALL R8000 to confirm.');
     this.firmware.checkNpcap(); await this.refreshNetwork();
@@ -166,7 +195,8 @@ export class Engine {
   finishFlash() {
     const j = this.firmware.job;
     if (j?.phase !== 'done') throw new Error('No finished installation.');
-    this.store.moveFleet('r8000', '192.168.1.1'); this.store.pair('r8000'); this.store.setDetected('r8000', undefined);
+    const id = this.r8000()?.id;
+    if (id) { this.store.moveFleet(id, '192.168.1.1'); this.store.pair(id); this.store.setDetected(id, undefined); }
     this.store.audit('Installed firmware', j.kind); this.firmware.job = undefined;
   }
 
@@ -196,11 +226,11 @@ export class Engine {
       bands: bands.map((b) => analyseBand(b, this.aps, this.wifi, own)), dns: this.dns, rate: this.rate, devices: this.devices(), upnpScanned: this.upnp !== undefined,
       findings: securityFindings({ wifi: this.wifi, aps: this.aps, network: this.network, dns: this.dns, upnpGateways: this.upnp }),
       stability: { gateway: summarise('Router', this.store.pings('gateway', since)), internet: summarise('Internet', this.store.pings('internet', since)) },
-      fleet: this.store.fleet().map((d) => { const m = MODELS.find((x) => x.id === d.id)!; return { ...d, managed: this.managed.view(d.id), verdict: verdictFor(d.id, d.revision), revisions: Object.keys(m.revisions), labelHint: m.labelHint }; }),
+      fleet: this.store.fleet().map((d) => { const m = modelInfo(d.model)!; return { ...d, managed: this.managed.view(d.id), verdict: m.verdict(d.revision), revisions: m.revisions, labelHint: m.labelHint, guided: m.guided }; }),
       notices: this.store.notices(), backups: this.store.backups(), audit: this.store.audits(), protectedMacs: this.protectedMacs(), scanning: this.busy.has('scan'),
       ports: this.ports, internetVia: this.internetVia, onMain: this.onMain, pending: this.managed.pending, changes: this.store.changes(), options: Managed.options, milestones: this.store.milestones(), firmware: { ...this.firmware.state(), checks: this.firmwareChecks() },
       doors: { list: DOORS, running: this.doorScan, result: this.store.setting<ScanResult | undefined>('doors', undefined) },
-      health: { startedAt: this.startedAt, memoryMb: Math.round(process.memoryUsage().rss / 1048576) },
+      system: system.name, catalog: catalogInfo, health: { startedAt: this.startedAt, memoryMb: Math.round(process.memoryUsage().rss / 1048576) },
     };
   }
 }

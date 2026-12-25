@@ -1,4 +1,5 @@
 import { connect } from 'node:net';
+import { guessModel, modelInfo } from './catalog.ts';
 import type { FleetDevice } from './types.ts';
 
 type Detected = NonNullable<FleetDevice['detected']>;
@@ -51,8 +52,11 @@ export async function identify(origin: string): Promise<Detected | undefined> {
   if (netgear) return { ...netgear, at: Date.now() };
   const jnap = parseJnap((await get('/JNAP/', { method: 'POST', body: '{}', headers: { 'content-type': 'application/json', 'x-jnap-action': 'http://linksys.com/jnap/core/GetDeviceInfo' } })) ?? '');
   if (jnap) return { ...jnap, at: Date.now() };
-  const generic = parseGeneric((await get('/')) ?? '');
-  return generic ? { ...generic, at: Date.now() } : undefined;
+  const page = (await get('/')) ?? '', generic = parseGeneric(page);
+  if (generic) return { ...generic, at: Date.now() };
+  // Only the title and login prompt are used. Long pages mention other products.
+  const label = `${/<title[^>]*>([^<]{0,200})/i.exec(page)?.[1] ?? ''} ${/^realm:.*/.exec(page)?.[0] ?? ''}`, guess = guessModel(label);
+  return guess ? { model: modelInfo(guess)!.name, method: 'login page title', at: Date.now() } : undefined;
 }
 
 export const portOpen = (host: string, port: number, timeoutMs = 1500) => new Promise<boolean>((resolve) => {
@@ -61,3 +65,13 @@ export const portOpen = (host: string, port: number, timeoutMs = 1500) => new Pr
   socket.setTimeout(timeoutMs, () => done(false));
   socket.once('connect', () => done(true)).once('error', () => done(false));
 });
+
+/** Reads the short description a router publishes about itself through UPnP. */
+export async function describeUpnp(ip: string, location: string): Promise<Omit<Detected, 'at'> | undefined> {
+  let url: URL;
+  try { url = new URL(location); } catch { return undefined; }
+  if (url.protocol !== 'http:' || url.hostname !== ip) return undefined;
+  const xml = (await getter(url.origin)(url.pathname + url.search)) ?? '', tag = (t: string) => new RegExp(`<${t}>([^<]{1,80})</${t}>`, 'i').exec(xml)?.[1]?.trim() ?? '';
+  const model = [tag('manufacturer'), tag('modelName'), tag('modelNumber')].filter(Boolean).join(' ');
+  return model ? { model, method: 'UPnP description' } : undefined;
+}

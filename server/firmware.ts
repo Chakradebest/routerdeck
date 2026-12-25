@@ -8,12 +8,12 @@ import type { FleetDevice, WiredPort } from './types.ts';
 
 /** Only the R8000 can be installed from here: it is the one device whose image, board and recovery were all verified. */
 export const BOARD = 'U12H315T00_NETGEAR';
-const VERSION = '25.12.7';
-const PACKAGES = ['luci-ssl', 'adblock', 'luci-app-adblock', 'banip', 'luci-app-banip', 'luci-proto-wireguard', 'luci-proto-relay', 'relayd', 'tcpdump-mini', '-wpad-basic-mbedtls', 'wpad-mbedtls'];
+export const VERSION = '25.12.7';
+export const PACKAGES = ['luci-ssl', 'adblock', 'luci-app-adblock', 'banip', 'luci-app-banip', 'luci-proto-wireguard', 'luci-proto-relay', 'relayd', 'tcpdump-mini', '-wpad-basic-mbedtls', 'wpad-mbedtls'];
 const BUILDER = 'https://sysupgrade.openwrt.org';
 /** Fixed downloads, checked by SHA-256 on 24 December 2026. */
 const STOCK = { url: 'https://www.downloads.netgear.com/files/GDC/R8000/R8000-V1.0.5.88.zip', zip: '8f2e2d368f7f5f5cf86477ac83a4d261ddd0a138e7913027b6fefb5eeffe36f5', file: 'R8000-V1.0.5.88_10.1.88.chk', sha: '5c159e43b9f3ddec82fae236ff7c8552e47cf4641338d067177c3c9bf2bea9c4' };
-const TOOL = { url: 'https://github.com/jclehner/nmrpflash/releases/download/v0.9.28/nmrpflash-0.9.28-win32.zip', zip: '779102f8ecc81706e98d85143dca72d9250c4b69ab4405c97ca0bd5c449c8dea' };
+export const TOOL = { url: 'https://github.com/jclehner/nmrpflash/releases/download/v0.9.28/nmrpflash-0.9.28-win32.zip', zip: '779102f8ecc81706e98d85143dca72d9250c4b69ab4405c97ca0bd5c449c8dea' };
 const sha = (d: Uint8Array) => createHash('sha256').update(d).digest('hex');
 
 function netgearChecksum(d: Uint8Array): number {
@@ -54,15 +54,33 @@ export interface Check { id: string; ok: boolean; label: string; help: string; r
 export class Firmware {
   busy?: string; error?: string; job?: FlashJob; npcap = false;
   private dir: string; private files: Partial<Record<ImageKind | 'tool', { path: string; sha: string }>> = {};
-  constructor(dataDir: string) { this.dir = join(dataDir, 'firmware'); this.load(); }
+  private bundle?: string;
+  /** `bundleDir` holds the files that came with the installer, so nothing but Netgear's own firmware needs downloading. */
+  constructor(dataDir: string, bundleDir?: string) { this.dir = join(dataDir, 'firmware'); this.bundle = bundleDir; this.load(); this.unpackBundle(); }
 
   private meta = () => join(this.dir, 'files.json');
   private load() {
     if (!existsSync(this.meta())) return;
     try { this.files = JSON.parse(readFileSync(this.meta(), 'utf8')) as Firmware['files']; } catch { this.files = {}; }
-    for (const [k, f] of Object.entries(this.files)) if (!existsSync(f.path)) delete this.files[k as ImageKind];
+    for (const [k, f] of Object.entries(this.files)) {
+      // The data folder may have moved since the file was stored.
+      if (!existsSync(f.path)) f.path = join(this.dir, f.path.split(/[\\/]firmware[\\/]/).at(-1)!);
+      if (!existsSync(f.path)) delete this.files[k as ImageKind];
+    }
+  }
+  private unpackBundle() {
+    const list = this.bundle && join(this.bundle, 'files.json');
+    if (!list || !existsSync(list)) return;
+    const want = JSON.parse(readFileSync(list, 'utf8')) as Record<'openwrt' | 'tool', { file: string; sha: string }>;
+    for (const kind of ['openwrt', 'tool'] as const) {
+      const path = join(this.bundle!, want[kind].file);
+      if (this.files[kind] || !existsSync(path)) continue;
+      const d = readFileSync(path);
+      if (sha(d) === want[kind].sha && (kind === 'tool' || checkImage(d).ok)) this.files[kind] = { path, sha: want[kind].sha };
+    }
   }
   private keep(kind: ImageKind | 'tool', path: string, digest: string) { this.files[kind] = { path, sha: digest }; writeFileSync(this.meta(), JSON.stringify(this.files)); }
+  readonly possible = process.platform === 'win32';
   checkNpcap() { this.npcap = existsSync(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'wpcap.dll')) || existsSync(join(process.env.SystemRoot ?? 'C:\\Windows', 'SysWOW64', 'wpcap.dll')); }
 
   /** Fetches everything needed, checks each file, and changes nothing on any router. */
@@ -126,6 +144,7 @@ export class Firmware {
   }
 
   async flash(kind: ImageKind, mac: string, port: string) {
+    if (!this.possible) throw new RouterError('Installing firmware works from Windows only.');
     if (this.job && ['approve', 'running'].includes(this.job.phase)) throw new RouterError('An installation is already running.');
     const image = this.files[kind], tool = this.files.tool;
     if (!image || !tool) throw new RouterError('Prepare the files first.');
@@ -135,7 +154,7 @@ export class Firmware {
     if (sha(readFileSync(tool.path)) !== tool.sha) throw new RouterError('The installation tool changed since it was checked. Prepare the files again.');
     if (!/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(mac)) throw new RouterError('The router\'s hardware address is not valid.');
     const adapter = await powershellJson<{ mac: string }>(`@{ mac="$((Get-NetAdapter -Name '${port.replaceAll("'", "''")}').MacAddress)" } | ConvertTo-Json`);
-    const result = join(this.dir, 'result.txt'), script = join(dirname(fileURLToPath(import.meta.url)), 'platform', 'flash.ps1');
+    const result = join(this.dir, 'result.txt'), script = this.bundle && existsSync(join(this.bundle, 'flash.ps1')) ? join(this.bundle, 'flash.ps1') : join(dirname(fileURLToPath(import.meta.url)), 'platform', 'flash.ps1');
     rmSync(result, { force: true });
     const job: FlashJob = { kind, phase: 'approve', message: 'Windows asks for permission. Choose Yes.', started: Date.now() };
     this.job = job;
@@ -155,5 +174,5 @@ export class Firmware {
       if (job.phase === 'running') { job.phase = 'failed'; job.message = 'No result after 40 minutes. Check the separate window.'; }
     })();
   }
-  state = () => ({ ready: { openwrt: Boolean(this.files.openwrt), stock: Boolean(this.files.stock), tool: Boolean(this.files.tool) }, busy: this.busy, error: this.error, job: this.job, version: VERSION, npcap: this.npcap });
+  state = () => ({ possible: this.possible, ready: { openwrt: Boolean(this.files.openwrt), stock: Boolean(this.files.stock), tool: Boolean(this.files.tool) }, busy: this.busy, error: this.error, job: this.job, version: VERSION, npcap: this.npcap });
 }

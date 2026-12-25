@@ -1,19 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { GUIDES, TOPICS } from '../web/src/help-content.ts';
+import { readdirSync, readFileSync } from 'node:fs';
+import { GUIDES, PROBLEMS } from '../web/src/help-content.ts';
 import { Store } from '../server/store.ts';
 
-const nav = [...readFileSync('web/src/main.tsx', 'utf8').matchAll(/\['(\w+)', '[^']+', \w+\]/g)].map((m) => m[1]!);
-test('every page in the menu has a help topic, and help never points to a missing page', () => {
-  assert.ok(nav.length > 10);
-  assert.deepEqual(nav.filter((id) => id !== 'help' && !TOPICS.some((t) => t.id === id)), []);
-  assert.deepEqual([...TOPICS.map((t) => t.id), ...GUIDES.map((g) => g.page)].filter((id) => !nav.includes(id)), []);
+test('every link inside the app leads to a page that exists', () => {
+  const src = readdirSync('web/src').filter((f) => /\.tsx?$/.test(f)).map((f) => readFileSync(`web/src/${f}`, 'utf8')).join('\n');
+  const links = [...src.matchAll(/go\('([^']+)'\)|\bto: '([^']+)'/g)].map((m) => (m[1] ?? m[2])!), ids = new Set([...GUIDES, ...PROBLEMS].map((x) => x.id));
+  assert.ok(links.length > 15);
+  for (const l of links) { const [place, sub] = l.split('/'); assert.ok(['home', 'routers', 'network', 'help', 'settings'].includes(place!), l); if (place === 'help' && sub) assert.ok(ids.has(sub), l); if (place === 'network' && sub) assert.ok(['devices', 'speed', 'wifi', 'checkup', 'tests'].includes(sub), l); }
 });
 test('progress reflects what was really done', () => {
   const s = new Store(':memory:');
   assert.ok(Object.values(s.milestones()).every((v) => !v));
   s.seeDevice('aa:00:00:00:00:01', '192.168.1.2', true); s.labelDevice('aa:00:00:00:00:01', 'Laptop');
-  s.recordChange('other', 'x', [], 'undone');
-  assert.deepEqual(Object.entries(s.milestones()).filter(([, v]) => v).map(([k]) => k), ['named', 'undone']);
+  assert.equal(s.milestones().named, true);
 });

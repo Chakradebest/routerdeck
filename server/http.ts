@@ -6,10 +6,11 @@ import type { Engine } from './engine.ts';
 import type { Store } from './store.ts';
 import { buildReport } from './report.ts';
 import { assertHost, isPrivateIPv4, SafetyError } from './safety.ts';
-import { isKnownRevision, modelById } from './compat.ts';
+import { modelInfo, searchCatalog } from './catalog.ts';
 import { ChangeError } from './changes.ts';
 import { RouterError } from './openwrt.ts';
 import * as collect from './collect.ts';
+import { DEFAULT_PREFS, type Prefs, type Secrets } from './app.ts';
 
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 const MAX_BACKUP = 4 * 1024 * 1024;
@@ -35,10 +36,10 @@ async function jsonBody(req: IncomingMessage): Promise<Record<string, unknown>> 
 const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const same = (a: string, b: string) => { const h = (s: string) => createHash('sha256').update(s).digest(); return timingSafeEqual(h(a), h(b)); };
 
-export interface AppOptions { store: Store; engine: Engine; token: string; port: number; webRoot: string; onShutdown: () => void }
+export interface AppOptions { store: Store; engine: Engine; token: string; port: () => number; webRoot: string; onShutdown: () => void; onPrefs?: (p: Prefs) => void; secrets?: Secrets }
 
-export function createApp({ store, engine, token, port, webRoot, onShutdown }: AppOptions) {
-  const hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
+export function createApp({ store, engine, token, port, webRoot, onShutdown, onPrefs, secrets }: AppOptions) {
+  const hosts = { has: (h: string) => h === `127.0.0.1:${port()}` || h === `localhost:${port()}` };
 
   async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     const route = `${req.method} ${url.pathname}`;
@@ -46,7 +47,7 @@ export function createApp({ store, engine, token, port, webRoot, onShutdown }: A
     const download = (name: string, type: string, data: string | Uint8Array) => {
       res.setHeader('content-type', type); res.setHeader('content-disposition', `attachment; filename="${name.replace(/[^\w.-]/g, '_')}"`); res.end(data);
     };
-    if (route === 'GET /api/state') return send(engine.state());
+    if (route === 'GET /api/state') return send({ ...engine.state(), canRemember: secrets !== undefined, remembered: store.fleet().filter((f) => store.setting(`secret:${f.id}`, '') !== '').map((f) => f.id), prefs: { ...DEFAULT_PREFS, ...store.setting<Partial<Prefs>>('prefs', {}) } });
     if (route === 'GET /api/history') {
       const hours = Math.min(720, Math.max(1, Number(url.searchParams.get('hours')) || 1));
       const since = Date.now() - hours * 3_600_000, bucket = Math.max(1000, Math.ceil((hours * 3_600_000) / 600));
@@ -73,6 +74,21 @@ export function createApp({ store, engine, token, port, webRoot, onShutdown }: A
       if (b.kind === 'trace') return send({ output: await collect.traceroute(host) });
       throw new HttpError(400, 'Unknown test.');
     }
+    if (route === 'PUT /api/prefs') {
+      const b = await jsonBody(req), old = { ...DEFAULT_PREFS, ...store.setting<Partial<Prefs>>('prefs', {}) }, one = <T extends string>(v: unknown, list: readonly T[], or: T): T => (list.includes(v as T) ? (v as T) : or), id = (v: unknown, or: string) => (typeof v === 'string' && /^[a-z-]{1,30}$/.test(v) ? v : or);
+      const next: Prefs = { theme: id(b.theme, old.theme), icon: id(b.icon, old.icon), mode: one(b.mode, ['light', 'dark', 'auto'] as const, old.mode), level: one(b.level, ['simple', 'pro'] as const, old.level), background: typeof b.background === 'boolean' ? b.background : old.background, startup: typeof b.startup === 'boolean' ? b.startup : old.startup };
+      store.setSetting('prefs', next); onPrefs?.(next);
+      return send(next);
+    }
+    if (route === 'GET /api/catalog') return send(searchCatalog((url.searchParams.get('q') ?? '').slice(0, 80)));
+    if (route === 'POST /api/discover') return send(await engine.discover());
+    if (route === 'POST /api/network/prefer-wifi') { await engine.preferWifi(); return send({ ok: true }); }
+    if (route === 'POST /api/fleet') {
+      const model = text((await jsonBody(req)).model, 200);
+      if (!modelInfo(model)) throw new HttpError(400, 'Unknown router model.');
+      const id = store.addFleet(model); store.audit('Added a router', modelInfo(model)!.name);
+      return send({ id });
+    }
     if (route === 'POST /api/security/scan') { await engine.checkDoors(); return send({ ok: true }); }
     if (route === 'POST /api/firmware/prepare') { await engine.firmware.prepare(); return send({ ok: true }); }
     if (route === 'POST /api/firmware/flash') { const b = await jsonBody(req); if (b.kind !== 'openwrt' && b.kind !== 'stock') throw new HttpError(400, 'Unknown firmware.'); await engine.flash(b.kind, text(b.confirm, 40)); return send({ ok: true }); }
@@ -88,23 +104,29 @@ export function createApp({ store, engine, token, port, webRoot, onShutdown }: A
     m = /^\/api\/devices\/([0-9a-f:]{17})\/protect$/.exec(url.pathname);
     if (m && req.method === 'POST') { engine.protect(m[1]!); return send({ ok: true }); }
     m = /^\/api\/fleet\/(\w+)(\/inspect|\/backup|\/connect|\/disconnect|\/forget|\/plan|\/password|\/survey|\/allowed|\/reload)?$/.exec(url.pathname);
-    if (m && modelById(m[1]!)) {
+    if (m && store.fleet().some((f) => f.id === m![1])) {
       const id = m[1]!;
       if (req.method === 'PUT' && !m[2]) {
         const b = await jsonBody(req), v = { revision: text(b.revision, 20), ip: text(b.ip, 15), notes: text(b.notes, 1000), spare: b.spare === true };
-        if (!isKnownRevision(id, v.revision)) throw new HttpError(400, 'Unknown revision for this model.');
+        const known = modelInfo(store.fleet().find((f) => f.id === id)!.model)!.revisions;
+        if (v.revision && !known.includes(v.revision)) throw new HttpError(400, 'Unknown revision for this model.');
         if (v.ip && !isPrivateIPv4(v.ip)) throw new HttpError(400, 'Enter a private LAN address, for example 192.168.1.2.');
         store.updateFleet(id, v); store.audit('Updated hardware record', id);
         return send({ ok: true });
       }
+      if (req.method === 'DELETE' && !m[2]) { await engine.managed.disconnect(id); store.setSetting(`secret:${id}`, ''); store.removeFleet(id); store.audit('Removed a router from the list', id); return send({ ok: true }); }
       if (req.method === 'POST' && m[2] === '/connect') {
         const b = await jsonBody(req);
-        await engine.managed.connect(id, typeof b.password === 'string' ? b.password.slice(0, 200) : '', b.allowHttp === true);
+        const key = `secret:${id}`, saved = store.setting<string>(key, ''), use = b.saved === true;
+        if (use && (!saved || !secrets)) throw new HttpError(400, 'No password is stored for this router.');
+        const password = use ? secrets!.decrypt(saved) : typeof b.password === 'string' ? b.password.slice(0, 200) : '';
+        await engine.managed.connect(id, password, b.allowHttp === true);
+        if (!use) store.setSetting(key, b.remember === true && secrets ? secrets.encrypt(password) : '');
         return send({ ok: true });
       }
       if (req.method === 'POST' && m[2] === '/disconnect') { await engine.managed.disconnect(id); return send({ ok: true }); }
-      if (req.method === 'POST' && m[2] === '/forget') { await engine.managed.disconnect(id); store.pair(id); store.audit('Forgot a pairing', id); return send({ ok: true }); }
-      if (req.method === 'POST' && m[2] === '/password') { const b = await jsonBody(req); await engine.managed.setPassword(id, typeof b.password === 'string' ? b.password : ''); return send({ ok: true }); }
+      if (req.method === 'POST' && m[2] === '/forget') { await engine.managed.disconnect(id); store.setSetting(`secret:${id}`, ''); store.pair(id); store.audit('Forgot a pairing', id); return send({ ok: true }); }
+      if (req.method === 'POST' && m[2] === '/password') { const b = await jsonBody(req); const password = typeof b.password === 'string' ? b.password : ''; await engine.managed.setPassword(id, password); if (store.setting(`secret:${id}`, '') && secrets) store.setSetting(`secret:${id}`, secrets.encrypt(password)); return send({ ok: true }); }
       if (req.method === 'POST' && m[2] === '/survey') return send(await engine.managed.scanWifi(id, text((await jsonBody(req)).radio, 40)));
       if (req.method === 'POST' && m[2] === '/reload') { engine.managed.reloadFilters(id); return send({ ok: true }); }
       if (req.method === 'GET' && m[2] === '/allowed') return send(await engine.managed.allowed(id));
@@ -115,7 +137,7 @@ export function createApp({ store, engine, token, port, webRoot, onShutdown }: A
         const data = await body(req, MAX_BACKUP);
         if (data.length === 0) throw new HttpError(400, 'That file is empty.');
         const d = store.fleet().find((x) => x.id === id)!;
-        if (!d.revision) throw new HttpError(400, 'Record the hardware revision first, so this backup cannot be mixed up with another version.');
+        if (!d.revision && modelInfo(d.model)!.revisions.length) throw new HttpError(400, 'Record the hardware revision first, so this backup cannot be mixed up with another version.');
         store.addBackup({ fleet_id: id, revision: d.revision, firmware: text(url.searchParams.get('firmware'), 60), note: text(url.searchParams.get('note'), 200), filename: text(url.searchParams.get('name'), 120) || 'backup.cfg', size: data.length, sha256: createHash('sha256').update(data).digest('hex') }, data);
         store.audit('Stored a configuration backup', id);
         return send({ ok: true });
@@ -144,12 +166,12 @@ export function createApp({ store, engine, token, port, webRoot, onShutdown }: A
         if (!hosts.has(req.headers.host ?? '')) throw new HttpError(403, 'Forbidden host.');
         const url = new URL(req.url ?? '/', `http://${req.headers.host}`);
         if (url.pathname === '/login') {
-          if (!same(url.searchParams.get('t') ?? '', token)) throw new HttpError(401, 'Open RouterDeck from its Start menu shortcut.');
+          if (!same(url.searchParams.get('t') ?? '', token)) throw new HttpError(401, 'Open the RouterDeck app.');
           res.writeHead(302, { location: '/', 'set-cookie': `rd=${token}; HttpOnly; SameSite=Strict; Path=/` }).end();
           return;
         }
         const cookie = /(?:^|;\s*)rd=([\w-]+)/.exec(req.headers.cookie ?? '')?.[1] ?? '';
-        if (!same(cookie, token)) throw new HttpError(401, 'Open RouterDeck from its Start menu shortcut.');
+        if (!same(cookie, token)) throw new HttpError(401, 'Open the RouterDeck app.');
         if (url.pathname.startsWith('/api/')) {
           if (req.method !== 'GET' && req.headers['x-routerdeck'] !== '1') throw new HttpError(403, 'Missing request header.');
           await api(req, res, url);

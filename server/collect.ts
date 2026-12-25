@@ -1,44 +1,24 @@
-import { spawn } from 'node:child_process';
 import { createSocket } from 'node:dgram';
 import { Resolver } from 'node:dns/promises';
 import { randomBytes } from 'node:crypto';
-import { powershellJson, run } from './platform/exec.ts';
-import { parseInterfaces, parseNetworks } from './analysis/netsh.ts';
+import { run } from './platform/exec.ts';
+import { system } from './platform/index.ts';
+import type { RawNetwork } from './platform/parse.ts';
 import { assertHost, normaliseMac, sameRouter } from './safety.ts';
-import type { AccessPoint, DnsReport, NetworkInfo, WifiInterface, WiredPort } from './types.ts';
+import type { DnsReport, NetworkInfo, WiredPort } from './types.ts';
 
-export async function wifiInterface(): Promise<WifiInterface | undefined> {
-  const { stdout } = await run('netsh', ['wlan', 'show', 'interfaces']);
-  const list = parseInterfaces(stdout);
-  return list.find((w) => w.state === 'connected') ?? list[0];
-}
+export const wifiInterface = () => system.wifi();
+export const scanWifi = () => system.accessPoints();
+export const watchTraffic = system.watchTraffic;
 
-export async function scanWifi(): Promise<AccessPoint[]> {
-  const { code, stdout } = await run('netsh', ['wlan', 'show', 'networks', 'mode=bssid']);
-  const aps = parseNetworks(stdout);
-  if (code !== 0 || aps.length === 0) {
-    throw new Error(/location/i.test(stdout)
-      ? 'Windows blocked the Wi-Fi scan. Turn on Location services for desktop apps in Settings > Privacy & security > Location.'
-      : 'Windows returned no readable Wi-Fi networks. Check that Wi-Fi is on and that Windows uses English for netsh output.');
-  }
-  return aps;
-}
-
-export interface Neighbour { ip: string; mac: string; online: boolean; iface: number }
+export interface Neighbour { ip: string; mac: string; online: boolean; iface: string }
 export interface NetworkView { info?: NetworkInfo; neighbours: Neighbour[]; gateways: string[]; ports: WiredPort[]; internetVia?: string; onMain: boolean }
-
-interface RawNetwork {
-  routes: { alias: string; index: number; gw: string; metric: number }[];
-  ips: { index: number; ip: string; prefix: number }[]; dns: { index: number; servers: string[] }[];
-  adapters: { name: string; index: number; desc: string; up: boolean; wired: boolean; metric: number }[];
-  profiles: { index: number; category: string }[]; fw: { name: string; enabled: boolean }[]; neigh: { index: number; ip: string; mac: string; state: string }[];
-}
 
 /** Picks the main network by its protected router, so a spare router on the cable is never mistaken for it. */
 export function interpretNetwork(raw: RawNetwork, protectedMacs: string[]): NetworkView {
   const neighbours = raw.neigh.map((n) => ({ ip: n.ip, mac: normaliseMac(n.mac), online: n.state !== 'Stale', iface: n.index }));
   const routes = [...raw.routes].sort((a, b) => a.metric - b.metric);
-  const gwMac = (r: { gw: string; index: number }) => neighbours.find((n) => n.ip === r.gw && n.iface === r.index)?.mac;
+  const gwMac = (r: { gw: string; index: string }) => neighbours.find((n) => n.ip === r.gw && n.iface === r.index)?.mac;
   const main = routes.find((r) => protectedMacs.some((p) => sameRouter(p, gwMac(r) ?? '')));
   const chosen = main ?? routes[0];
   const ports = raw.adapters.filter((a) => a.wired).map((a): WiredPort => ({
@@ -57,28 +37,16 @@ export function interpretNetwork(raw: RawNetwork, protectedMacs: string[]): Netw
 }
 
 export async function networkInfo(protectedMacs: string[]): Promise<NetworkView> {
-  return interpretNetwork(await powershellJson<RawNetwork>(`
-    $m = @{}; Get-NetIPInterface -AddressFamily IPv4 | ForEach-Object { $m[[int]$_.ifIndex] = [int]$_.InterfaceMetric }
-    @{
-      routes=@(Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Where-Object { $_.NextHop -ne '0.0.0.0' } | ForEach-Object { @{ alias=$_.InterfaceAlias; index=[int]$_.ifIndex; gw=$_.NextHop; metric=[int]$_.RouteMetric + $m[[int]$_.ifIndex] } })
-      ips=@(Get-NetIPAddress -AddressFamily IPv4 | ForEach-Object { @{ index=[int]$_.InterfaceIndex; ip=$_.IPAddress; prefix=[int]$_.PrefixLength } })
-      dns=@(Get-DnsClientServerAddress -AddressFamily IPv4 | ForEach-Object { @{ index=[int]$_.InterfaceIndex; servers=@($_.ServerAddresses) } })
-      adapters=@(Get-NetAdapter | ForEach-Object { @{ name=$_.Name; index=[int]$_.ifIndex; desc="$($_.InterfaceDescription)"; up=($_.Status -eq 'Up'); wired=($_.HardwareInterface -and "$($_.PhysicalMediaType)" -eq '802.3'); metric=$m[[int]$_.ifIndex] } })
-      profiles=@(Get-NetConnectionProfile -ErrorAction SilentlyContinue | ForEach-Object { @{ index=[int]$_.InterfaceIndex; category="$($_.NetworkCategory)" } })
-      fw=@(Get-NetFirewallProfile | ForEach-Object { @{ name="$($_.Name)"; enabled=($_.Enabled -eq 'True') } })
-      neigh=@(Get-NetNeighbor -AddressFamily IPv4 -ErrorAction SilentlyContinue |
-        Where-Object { $_.LinkLayerAddress -and $_.LinkLayerAddress -notmatch '^(00-00-00|FF-FF-FF|01-00-5E)' -and $_.State -notin 'Unreachable','Incomplete' } |
-        ForEach-Object { @{ index=[int]$_.InterfaceIndex; ip=$_.IPAddress; mac=$_.LinkLayerAddress; state="$($_.State)" } })
-    } | ConvertTo-Json -Depth 5 -Compress`), protectedMacs);
+  return interpretNetwork(await system.network(), protectedMacs);
 }
 
-/** Requires a TTL because Windows ping exits 0 for "Destination host unreachable". */
+/** Requires a TTL, because Windows ping exits 0 for "Destination host unreachable". */
 export function parsePing(stdout: string): number | null {
-  const m = /[=<]\s*(\d+)\s*ms\b.*TTL=/i.exec(stdout);
-  return m ? Number(m[1]) : null;
+  const m = /[=<]\s*([\d.]+)\s*ms\b/i.exec(stdout);
+  return m && /ttl=/i.test(stdout) ? Number(m[1]) : null;
 }
 export async function ping(host: string, timeoutMs = 1500): Promise<number | null> {
-  return parsePing((await run('ping', ['-n', '1', '-w', String(timeoutMs), assertHost(host)], timeoutMs + 4000)).stdout);
+  return parsePing((await run('ping', system.pingArgs(assertHost(host), timeoutMs), timeoutMs + 4000)).stdout);
 }
 
 export function subnetHosts(ip: string, prefix: number): string[] {
@@ -129,7 +97,7 @@ export async function checkDns(servers: string[]): Promise<DnsReport> {
 }
 
 export interface SsdpHit { ip: string; server: string; type: string; location: string }
-export function ssdpSearch(ms = 3000): Promise<SsdpHit[]> {
+export function ssdpSearch(ms = 3000, from?: string): Promise<SsdpHit[]> {
   return new Promise((resolve) => {
     const socket = createSocket('udp4');
     const hits = new Map<string, SsdpHit>();
@@ -141,6 +109,7 @@ export function ssdpSearch(ms = 3000): Promise<SsdpHit[]> {
       if (hits.size < 200) hits.set(`${hit.ip}|${hit.type}`, hit);
     });
     socket.bind(0, () => {
+      if (from) try { socket.setMulticastInterface(from); } catch { /* fall back to the default route */ }
       for (const st of ['urn:schemas-upnp-org:device:InternetGatewayDevice:1', 'urn:schemas-upnp-org:device:InternetGatewayDevice:2', 'upnp:rootdevice'])
         socket.send(`M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: "ssdp:discover"\r\nMX: 2\r\nST: ${st}\r\n\r\n`, 1900, '239.255.255.250');
       setTimeout(finish, ms);
@@ -148,26 +117,9 @@ export function ssdpSearch(ms = 3000): Promise<SsdpHit[]> {
   });
 }
 
-/** One long-lived PowerShell process, because starting one per sample would waste CPU. */
-export function watchTraffic(onSample: (alias: string, rx: number, tx: number) => void): () => void {
-  const script = `$ErrorActionPreference='SilentlyContinue';while($true){Get-NetAdapterStatistics|ForEach-Object{[Console]::Out.WriteLine("$($_.ReceivedBytes)\`t$($_.SentBytes)\`t$($_.Name)")};[Console]::Out.Flush();Start-Sleep 5}`;
-  const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
-  let buffer = '';
-  child.on('error', () => undefined);
-  child.stdout.setEncoding('utf8').on('data', (d: string) => {
-    buffer += d;
-    const lines = buffer.split(/\r?\n/);
-    buffer = lines.pop() ?? '';
-    for (const l of lines) {
-      const [rx, tx, name] = l.split('\t');
-      if (name) onSample(name, Number(rx), Number(tx));
-    }
-  });
-  return () => { child.kill(); };
-}
-
 export async function traceroute(host: string): Promise<string> {
-  return (await run('tracert', ['-d', '-h', '15', '-w', '800', assertHost(host)], 60_000)).stdout.trim();
+  for (const [file, args] of system.trace(assertHost(host))) try { return (await run(file, args, 60_000)).stdout.trim(); } catch { /* try the next tool */ }
+  return 'No trace tool is installed on this computer. On Linux, install "traceroute".';
 }
 export async function lookup(host: string): Promise<string> {
   const r = resolverFor();

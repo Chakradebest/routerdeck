@@ -14,7 +14,7 @@ const TOKEN = 'test-token', PORT = 47991;
 const store = new Store(':memory:');
 const engine = new Engine(store);
 let server: Server;
-before(() => new Promise<void>((r) => { server = createApp({ store, engine, token: TOKEN, port: PORT, webRoot: 'C:\\nowhere', onShutdown: () => undefined }).listen(PORT, '127.0.0.1', r); }));
+before(() => new Promise<void>((r) => { server = createApp({ store, engine, token: TOKEN, port: () => PORT, webRoot: 'C:\\nowhere', onShutdown: () => undefined }).listen(PORT, '127.0.0.1', r); }));
 after(() => { server.close(); server.closeAllConnections(); });
 
 const call = (path: string, init: RequestInit = {}) => fetch(`http://127.0.0.1:${PORT}${path}`, { redirect: 'manual', ...init, headers: { cookie: `rd=${TOKEN}`, 'x-routerdeck': '1', ...init.headers } });
@@ -50,18 +50,19 @@ test('diagnostic targets cannot carry options or shell syntax', async () => {
   assert.equal((await call('/api/diagnose', { method: 'POST', body: JSON.stringify({ kind: 'ping', host: '-t 1.1.1.1' }) })).status, 400);
 });
 
+const E2500 = store.addFleet('e2500'), R8000 = store.addFleet('r8000');
 test('hardware records are validated', async () => {
-  const put = (b: object) => call('/api/fleet/e2500', { method: 'PUT', body: JSON.stringify(b) });
+  const put = (b: object) => call(`/api/fleet/${E2500}`, { method: 'PUT', body: JSON.stringify(b) });
   assert.equal((await put({ revision: 'v9' })).status, 400);
   assert.equal((await put({ revision: 'v3', ip: '8.8.8.8' })).status, 400);
   assert.equal((await put({ revision: 'v3', ip: '192.168.1.7' })).status, 200);
-  assert.equal(store.fleet().find((f) => f.id === 'e2500')!.revision, 'v3');
+  assert.equal(store.fleet().find((f) => f.id === E2500)!.revision, 'v3');
 });
 
 test('backups need a verified revision and come back byte for byte', async () => {
   const data = Buffer.from([0, 255, 13, 10, 128]);
-  assert.equal((await call('/api/fleet/r8000/backup?name=x.cfg', { method: 'POST', body: data })).status, 400);
-  assert.equal((await call('/api/fleet/e2500/backup?name=x.cfg&firmware=3.0.05', { method: 'POST', body: data })).status, 200);
+  assert.equal((await call(`/api/fleet/${R8000}/backup?name=x.cfg`, { method: 'POST', body: data })).status, 400);
+  assert.equal((await call(`/api/fleet/${E2500}/backup?name=x.cfg&firmware=3.0.05`, { method: 'POST', body: data })).status, 200);
   const [b] = store.backups();
   assert.equal(b!.revision, 'v3');
   assert.deepEqual(Buffer.from(await (await call(`/api/backups/${b!.id}`)).arrayBuffer()), data);
@@ -83,10 +84,10 @@ test('bandwidth ignores counter resets, gaps and other adapters', () => {
 
 test('devices are announced as new only after a full scan set the baseline', () => {
   const s = new Store(':memory:'), e = new Engine(s), info = { dns: ['127.0.0.1'] } as unknown as NonNullable<Engine['network']>;
-  e.recordDevices([{ mac: 'aa:00:00:00:00:01', ip: '192.168.1.2', online: true, iface: 1 }], info);
+  e.recordDevices([{ mac: 'aa:00:00:00:00:01', ip: '192.168.1.2', online: true, iface: '1' }], info);
   assert.equal(s.notices().length, 0);
   s.setSetting('baseline', true);
-  e.recordDevices([{ mac: 'aa:00:00:00:00:01', ip: '192.168.1.2', online: true, iface: 1 }, { mac: 'aa:00:00:00:00:02', ip: '192.168.1.3', online: true, iface: 1 }], info);
+  e.recordDevices([{ mac: 'aa:00:00:00:00:01', ip: '192.168.1.2', online: true, iface: '1' }, { mac: 'aa:00:00:00:00:02', ip: '192.168.1.3', online: true, iface: '1' }], info);
   assert.deepEqual(s.notices().map((n) => n.detail), ['192.168.1.3 (aa:00:00:00:00:02)']);
 });
 

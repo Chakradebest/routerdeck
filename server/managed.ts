@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { activeFilters, FILTERS } from './filters.ts';
 import { blockedSites, busyRadio, channelsFor, currentMode, hasCountry, parseSites, SECURITY, lanAddress, MODES, ofType, planChange, RESOLVERS, reviewRouter, UNAVAILABLE_MODES, type Params, type Plan } from './changes.ts';
-import { MODELS } from './compat.ts';
+import { modelInfo } from './catalog.ts';
 import { portOpen } from './inspect.ts';
 import { fingerprintOf, openTls, OpenWrtClient, RouterError, type Snapshot } from './openwrt.ts';
 import type { Store } from './store.ts';
@@ -46,8 +46,8 @@ export class Managed {
     else if (!allowHttp) throw new RouterError('This router offers no encrypted connection. If it is plugged straight into this PC, tick "Allow unencrypted" and try again.');
     const client = new OpenWrtClient(d.ip, fingerprint);
     await client.login(password);
-    const snap = await client.snapshot(), model = MODELS.find((m) => m.id === id)!;
-    if (!model.match.test(`${snap.board.model} ${snap.board.boardName}`)) { await client.logout(); throw new RouterError(`This router says it is "${snap.board.model}", not ${model.name}. Pick the right entry.`); }
+    const snap = await client.snapshot(), model = modelInfo(d.model)!;
+    if (!model.matches(`${snap.board.model} ${snap.board.boardName}`)) { await client.logout(); throw new RouterError(`This router says it is "${snap.board.model}", not ${model.name}. Pick the right entry.`); }
     this.store.pair(id, mac, fingerprint);
     this.store.audit('Connected to a router', `${d.name} at ${d.ip}${fingerprint ? '' : ', unencrypted'}`);
     this.conns.set(id, { client, ip: d.ip, snap, at: Date.now() });

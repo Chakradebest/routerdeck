@@ -35,7 +35,7 @@ export interface Stability {
   verdict: 'excellent' | 'good' | 'unstable' | 'poor' | 'no data';
 }
 export interface FleetDevice {
-  id: string; name: string; revision: string; ip: string; notes: string; spare: boolean; mac?: string; fingerprint?: string;
+  id: string; model: string; name: string; revision: string; ip: string; notes: string; spare: boolean; mac?: string; fingerprint?: string;
   detected?: { model?: string; revision?: string; firmware?: string; method: string; at: number; ports?: Record<string, boolean>; mismatch?: boolean };
 }
 export interface Verdict {

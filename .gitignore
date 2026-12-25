@@ -1,13 +1,13 @@
 node_modules/
-dist/
+app/
+release/
+bundle/
 data/
 *.log
 *.sqlite*
 .env*
-# Router configuration backups contain Wi-Fi and admin passwords
 *.cfg
 backups/
-
-# Disk images from router test systems
 *.img
 *.img.gz
+*.chk

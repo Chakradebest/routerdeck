@@ -19,7 +19,7 @@ export function securityFindings(i: SecurityInput): Finding[] {
   const auth = i.wifi?.authentication;
   if (auth) {
     const s = authStrength(auth);
-    const evidence = `Windows reports "${auth}" for the network this PC is using.`;
+    const evidence = `Your computer reports "${auth}" for the network this PC is using.`;
     if (s.rank === 0) out.push({ id: 'wifi-auth', severity: 'critical', title: 'Wi-Fi has no effective encryption', evidence, advice: 'Switch the network to WPA2 or WPA3 in the router\'s own settings.' });
     else if (s.rank === 1) out.push({ id: 'wifi-auth', severity: 'critical', title: 'Wi-Fi uses obsolete WPA', evidence, advice: 'Switch to WPA2-AES or WPA3 in the router\'s own settings.' });
     else if (s.rank === 2) out.push({ id: 'wifi-auth', severity: 'info', title: 'Wi-Fi uses WPA2', evidence, advice: 'This is acceptable with a long, unique password. Use WPA3 or WPA2/WPA3 mixed mode if the router offers it.' });
@@ -28,11 +28,11 @@ export function securityFindings(i: SecurityInput): Finding[] {
     const weaker = i.aps.filter((a) => a.ssid && a.ssid === i.wifi?.ssid && authStrength(a.authentication).rank < Math.min(s.rank, 2));
     if (weaker.length) out.push({ id: 'ssid-weaker-twin', severity: 'critical', title: 'Another access point uses your network name with weaker security', evidence: `${weaker.map((w) => `${w.bssid} (${w.authentication})`).join(', ')}`, advice: 'If this is not your own repeater or guest network, it may be imitating yours. Do not connect to it.' });
   }
-  if (i.network) {
+  if (i.network?.firewall.length) {
     const off = i.network.firewall.filter((f) => !f.enabled);
     out.push(off.length
-      ? { id: 'pc-firewall', severity: 'warning', title: 'Windows Firewall is off for some networks', evidence: `Off for: ${off.map((f) => f.name).join(', ')}.`, advice: 'Turn it on in Windows Security, unless another firewall product manages it.' }
-      : { id: 'pc-firewall', severity: 'good', title: 'Windows Firewall is on', evidence: 'All profiles are enabled on this PC.' });
+      ? { id: 'pc-firewall', severity: 'warning', title: 'This computer\'s firewall is off', evidence: `Off for: ${off.map((f) => f.name).join(', ')}.`, advice: 'Turn it on in your system\'s security settings, unless another firewall manages it.' }
+      : { id: 'pc-firewall', severity: 'good', title: 'This computer\'s firewall is on', evidence: 'It is enabled for every type of network.' });
   }
   if (i.dns) {
     if (i.dns.hijacksMissing) out.push({ id: 'dns-hijack', severity: 'warning', title: 'DNS invents answers for names that do not exist', evidence: 'A random, unregistered name resolved to an address.', advice: 'Your provider or router rewrites DNS. Consider a resolver that does not.' });
