@@ -1,14 +1,21 @@
 # Testing report
 
-24 December 2026, version 0.4.1, Windows 11, Node.js 24.13.
+25 December 2026, version 1.0.0.
 
-## Automated
+## On three systems
 
-47 unit and integration tests pass, one of them only when the real firmware files are present: parsing, analysis, safety rules, session checks, change plans, firewall review, WireGuard files, backups, reports, and telling the main network apart from a spare router.
+Every push runs all tests on Windows, macOS and Linux, and starts the real app there. It must read the computer's network and show a page. The release also starts the packaged app from each installer.
+
+| | Windows | macOS | Linux |
+|---|---|---|---|
+| 57 unit and integration tests | Pass | Pass | Pass |
+| App starts and reads the network | Pass | Pass | Pass |
+| Installed and used by hand | Yes, on Windows 11 | No | No |
+| Wi-Fi scan with a real Wi-Fi card | Yes | No, parsing tested only | No, parsing tested only |
 
 ## Live, against a virtual OpenWrt 25.12.7 router
 
-21 checks pass (`test/router.live.test.ts`). The router was a real OpenWrt system in an emulator, with the same add-ons as the R8000 image and three simulated Wi-Fi radios, one of them acting as the home Wi-Fi.
+21 checks pass on the 1.0.0 code (`test/router.live.test.ts`). The router was a real OpenWrt system in an emulator, with the same add-ons as the R8000 image and three simulated Wi-Fi radios, one of them acting as the home Wi-Fi.
 
 | Check | Result |
 |---|---|
@@ -28,7 +35,7 @@
 | Opened firewall | Found and closed |
 | Access point mode at a new address, and back | Pass |
 
-The full flow was also clicked through in the interface.
+Signing in, filtering and one-step Wi-Fi were also clicked through in the new interface.
 
 ## Physical routers
 
@@ -36,7 +43,7 @@ The full flow was also clicked through in the interface.
 |---|---|
 | Device check on the home network | 17 devices in 4 seconds, nothing critical open |
 | Netgear R8000, installation | OpenWrt 25.12.7 installed over the cable from the app. The router needed switching off and on once afterwards |
-| Netgear R8000, extender mode | Joined the home 5 GHz network at -30 dBm and got an address. Own networks not yet confirmed |
+| Netgear R8000, extender mode | Joined the home 5 GHz network at -30 dBm and got an address. The owner confirmed its own Wi-Fi is on air |
 | Netgear R8000 | Identified by cable without a login as R8000, firmware V1.0.5.88_10.1.88. HTTP and HTTPS answer, Telnet and SSH do not. This PC kept its internet over Wi-Fi |
 
 ## Long runs
