@@ -26,6 +26,9 @@ Solid lines are built. Dotted lines are planned.
 | `server/collect.ts` | Reads Windows network state, ping, DNS, SSDP |
 | `server/inspect.ts` | Identifies a router from pages that need no login |
 | `server/openwrt.ts` | OpenWrt client: sign-in, reading, staged changes |
+| `server/filters.ts` | Filter switches mapped to list projects |
+| `server/firmware.ts`, `server/platform/flash.ps1` | Verified files and guarded installation |
+| `server/scan.ts` | Check of devices for open services |
 | `server/changes.ts` | Pure functions: change plans, previews, firewall review |
 | `server/managed.ts` | Connections and the apply, keep, undo flow |
 | `server/analysis/` | Pure functions: parsing, channel load, stability, security |
@@ -62,6 +65,8 @@ Solid lines are built. Dotted lines are planned.
 | After a rollback, the rejected edits stay as drafts in the session that made them, and would be sent with the next change | One session per change |
 | A web session may not trigger the rollback early | "Let it undo" waits for the timer |
 | The last radio's country code is used for every radio, and `00` keeps Wi-Fi off | The country is set on all radios together |
+| adblock and banIP do not notice changed settings, and ignore a restart while loading | The app restarts them in turn, also after an undo, and retries failed lists |
+| A radio can report "up" while its network is not on air | The network name on air is checked |
 
 ## Firmware without a rollback timer
 

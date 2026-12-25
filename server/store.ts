@@ -67,6 +67,7 @@ export class Store {
     return {
       scan: this.setting('baseline', false), named: has('SELECT 1 FROM device WHERE label IS NOT NULL'), report: has("SELECT 1 FROM audit WHERE action='Exported a report'"),
       recorded: has("SELECT 1 FROM fleet WHERE ip<>'' AND spare=1"), inspected: has('SELECT 1 FROM fleet WHERE detected IS NOT NULL'), backup: has('SELECT 1 FROM backup'),
+      scanned: has("SELECT 1 FROM audit WHERE action='Checked devices for open services'"), flashed: has("SELECT 1 FROM audit WHERE action='Installed firmware'"),
       connected: has("SELECT 1 FROM audit WHERE action='Connected to a router'"), kept: has("SELECT 1 FROM change WHERE outcome='kept'"), undone: has("SELECT 1 FROM change WHERE outcome='undone'"),
     };
   }

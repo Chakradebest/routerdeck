@@ -1,0 +1,159 @@
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { powershellJson, run } from './platform/exec.ts';
+import { RouterError } from './openwrt.ts';
+import type { FleetDevice, WiredPort } from './types.ts';
+
+/** Only the R8000 can be installed from here: it is the one device whose image, board and recovery were all verified. */
+export const BOARD = 'U12H315T00_NETGEAR';
+const VERSION = '25.12.7';
+const PACKAGES = ['luci-ssl', 'adblock', 'luci-app-adblock', 'banip', 'luci-app-banip', 'luci-proto-wireguard', 'luci-proto-relay', 'relayd', 'tcpdump-mini', '-wpad-basic-mbedtls', 'wpad-mbedtls'];
+const BUILDER = 'https://sysupgrade.openwrt.org';
+/** Fixed downloads, checked by SHA-256 on 24 December 2026. */
+const STOCK = { url: 'https://www.downloads.netgear.com/files/GDC/R8000/R8000-V1.0.5.88.zip', zip: '8f2e2d368f7f5f5cf86477ac83a4d261ddd0a138e7913027b6fefb5eeffe36f5', file: 'R8000-V1.0.5.88_10.1.88.chk', sha: '5c159e43b9f3ddec82fae236ff7c8552e47cf4641338d067177c3c9bf2bea9c4' };
+const TOOL = { url: 'https://github.com/jclehner/nmrpflash/releases/download/v0.9.28/nmrpflash-0.9.28-win32.zip', zip: '779102f8ecc81706e98d85143dca72d9250c4b69ab4405c97ca0bd5c449c8dea' };
+const sha = (d: Uint8Array) => createHash('sha256').update(d).digest('hex');
+
+function netgearChecksum(d: Uint8Array): number {
+  let c0 = 0, c1 = 0;
+  for (const x of d) { c0 = (c0 + x) >>> 0; c1 = (c1 + c0) >>> 0; }
+  const fold = (c: number) => { const b = (c & 0xffff) + (c >>> 16); return ((b >>> 16) + b) & 0xffff; };
+  return ((fold(c1) << 16) | fold(c0)) >>> 0;
+}
+/** Verifies a Netgear image completely: board, lengths and both internal checksums. */
+export function checkImage(d: Buffer): { ok: boolean; board: string; reason?: string } {
+  if (d.length < 64 || d.toString('latin1', 0, 4) !== '*#$^') return { ok: false, board: '', reason: 'This is not a Netgear firmware file.' };
+  const head = d.readUInt32BE(4);
+  if (head < 41 || head > 128) return { ok: false, board: '', reason: 'The file header is damaged.' };
+  const board = d.toString('latin1', 40, head), body = d.subarray(head);
+  if (board !== BOARD) return { ok: false, board, reason: `This file is for board ${board}, not for the R8000.` };
+  if (d.readUInt32BE(24) + d.readUInt32BE(28) !== body.length) return { ok: false, board, reason: 'The file is incomplete.' };
+  const header = Buffer.from(d.subarray(0, head)); header.writeUInt32BE(0, 36);
+  if (netgearChecksum(header) !== d.readUInt32BE(36) || netgearChecksum(body) !== d.readUInt32BE(32)) return { ok: false, board, reason: 'The file is damaged.' };
+  return { ok: true, board };
+}
+
+async function download(url: string, init?: RequestInit): Promise<Buffer> {
+  const r = await fetch(url, { signal: AbortSignal.timeout(300_000), headers: { 'user-agent': 'openwrt-image-request' }, ...init });
+  if (!r.ok) throw new RouterError(`Download failed (${r.status}) from ${new URL(url).hostname}.`);
+  return Buffer.from(await r.arrayBuffer());
+}
+async function unzip(zip: string, to: string) {
+  rmSync(to, { recursive: true, force: true });
+  const q = (s: string) => `'${s.replaceAll("'", "''")}'`;
+  const { code, stderr } = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `$ErrorActionPreference='Stop';Expand-Archive -LiteralPath ${q(zip)} -DestinationPath ${q(to)}`], 60_000);
+  if (code !== 0) throw new RouterError(`Could not unpack ${zip}: ${stderr.split('\n')[0]}`);
+}
+
+export type ImageKind = 'openwrt' | 'stock';
+export interface FlashJob { kind: ImageKind; phase: 'approve' | 'running' | 'done' | 'failed'; message: string; started: number }
+export interface Check { id: string; ok: boolean; label: string; help: string; recovery: boolean }
+
+export class Firmware {
+  busy?: string; error?: string; job?: FlashJob; npcap = false;
+  private dir: string; private files: Partial<Record<ImageKind | 'tool', { path: string; sha: string }>> = {};
+  constructor(dataDir: string) { this.dir = join(dataDir, 'firmware'); this.load(); }
+
+  private meta = () => join(this.dir, 'files.json');
+  private load() {
+    if (!existsSync(this.meta())) return;
+    try { this.files = JSON.parse(readFileSync(this.meta(), 'utf8')) as Firmware['files']; } catch { this.files = {}; }
+    for (const [k, f] of Object.entries(this.files)) if (!existsSync(f.path)) delete this.files[k as ImageKind];
+  }
+  private keep(kind: ImageKind | 'tool', path: string, digest: string) { this.files[kind] = { path, sha: digest }; writeFileSync(this.meta(), JSON.stringify(this.files)); }
+  checkNpcap() { this.npcap = existsSync(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'wpcap.dll')) || existsSync(join(process.env.SystemRoot ?? 'C:\\Windows', 'SysWOW64', 'wpcap.dll')); }
+
+  /** Fetches everything needed, checks each file, and changes nothing on any router. */
+  async prepare() {
+    if (this.busy) throw new RouterError('Already preparing.');
+    this.error = undefined;
+    mkdirSync(this.dir, { recursive: true });
+    try {
+      if (!this.files.openwrt) { this.busy = 'Asking OpenWrt to build the image with your add-ons'; await this.buildOpenWrt(); }
+      if (!this.files.stock) {
+        this.busy = 'Downloading Netgear\'s own firmware, for the way back';
+        const zip = await download(STOCK.url), at = join(this.dir, 'stock.zip');
+        if (sha(zip) !== STOCK.zip) throw new RouterError('Netgear\'s file differs from the one that was checked. It was not kept.');
+        writeFileSync(at, zip); await unzip(at, join(this.dir, 'stock')); rmSync(at);
+        this.accept('stock', join(this.dir, 'stock', STOCK.file), STOCK.sha);
+      }
+      if (!this.files.tool) {
+        this.busy = 'Downloading the installation tool';
+        const zip = await download(TOOL.url), at = join(this.dir, 'tool.zip'), to = join(this.dir, 'tool');
+        if (sha(zip) !== TOOL.zip) throw new RouterError('The installation tool differs from the one that was checked. It was not kept.');
+        writeFileSync(at, zip); await unzip(at, to); rmSync(at);
+        const exe = readdirSync(to, { recursive: true, encoding: 'utf8' }).find((f) => /nmrpflash\.exe$/i.test(f));
+        if (!exe) throw new RouterError('The installation tool is missing from its archive.');
+        const path = join(to, exe); this.keep('tool', path, sha(readFileSync(path)));
+      }
+    } catch (e) { this.error = (e as Error).message; throw e; } finally { this.busy = undefined; this.checkNpcap(); }
+  }
+  private accept(kind: ImageKind, path: string, expected: string) {
+    const d = readFileSync(path), c = checkImage(d);
+    if (sha(d) !== expected || !c.ok) { rmSync(path, { force: true }); throw new RouterError(c.reason ?? 'The file does not match its checksum.'); }
+    this.keep(kind, path, expected);
+  }
+  private async buildOpenWrt() {
+    type Reply = { request_hash?: string; detail?: string; images?: { name: string; type: string; sha256: string }[] };
+    const body = JSON.stringify({ version: VERSION, target: 'bcm53xx/generic', profile: 'netgear_r8000', packages: PACKAGES, diff_packages: false, client: 'routerdeck/0.4' });
+    for (let i = 0; i < 90; i++) {
+      const r = await fetch(`${BUILDER}/api/v1/build`, { method: 'POST', body, headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(60_000) });
+      const j = await r.json() as Reply;
+      if (r.status === 202) { await new Promise((x) => setTimeout(x, 10_000)); continue; }
+      const image = j.images?.find((x) => x.type === 'chk');
+      if (r.status !== 200 || !image || !j.request_hash || !/^[\w.-]+$/.test(image.name) || !/^\w+$/.test(j.request_hash)) throw new RouterError(`OpenWrt could not build the image: ${j.detail ?? r.status}.`);
+      const path = join(this.dir, 'openwrt-r8000.chk');
+      writeFileSync(path, await download(`${BUILDER}/store/${j.request_hash}/${image.name}`));
+      this.accept('openwrt', path, image.sha256);
+      return;
+    }
+    throw new RouterError('OpenWrt is still building the image. Try again in a few minutes.');
+  }
+
+  /** Every condition that must hold. The identity check is waived only for going back to Netgear's firmware, when a broken router cannot answer. */
+  checks(d: FleetDevice | undefined, ports: WiredPort[], internetVia: string | undefined, mac: string | undefined): Check[] {
+    const port = ports.find((p) => p.connected), fresh = d?.detected?.model === 'R8000' && Date.now() - d.detected.at < 24 * 3_600_000;
+    return [
+      { id: 'files', ok: Boolean(this.files.openwrt && this.files.stock && this.files.tool), label: 'Firmware files are ready and checked', help: 'Press Prepare files.', recovery: true },
+      { id: 'npcap', ok: this.npcap, label: 'Npcap is installed', help: 'The tool needs this free network driver. Install it from npcap.com and leave "WinPcap API-compatible Mode" ticked.', recovery: true },
+      { id: 'identity', ok: fresh && d?.revision === 'R8000' && d.spare, label: 'The router identified itself as an R8000 today', help: 'On the Routers page, choose R8000, tick "This is a spare router" and press Inspect.', recovery: false },
+      { id: 'known', ok: mac !== undefined, label: 'Its hardware address is known, so no other device can be touched', help: 'Inspect the router once while it works.', recovery: true },
+      { id: 'cable', ok: port !== undefined, label: 'A cable connects this PC to the router', help: 'Use the LAN port marked 1.', recovery: false },
+      { id: 'route', ok: internetVia !== undefined && internetVia !== port?.name, label: 'This PC\'s internet does not use that cable', help: 'Do step 1 on Connect a router.', recovery: false },
+    ];
+  }
+
+  async flash(kind: ImageKind, mac: string, port: string) {
+    if (this.job && ['approve', 'running'].includes(this.job.phase)) throw new RouterError('An installation is already running.');
+    const image = this.files[kind], tool = this.files.tool;
+    if (!image || !tool) throw new RouterError('Prepare the files first.');
+    // Checked again now, in case a file changed on disk since it was downloaded.
+    const data = readFileSync(image.path), c = checkImage(data);
+    if (!c.ok || sha(data) !== image.sha) throw new RouterError('The firmware file changed since it was checked. Prepare the files again.');
+    if (sha(readFileSync(tool.path)) !== tool.sha) throw new RouterError('The installation tool changed since it was checked. Prepare the files again.');
+    if (!/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(mac)) throw new RouterError('The router\'s hardware address is not valid.');
+    const adapter = await powershellJson<{ mac: string }>(`@{ mac="$((Get-NetAdapter -Name '${port.replaceAll("'", "''")}').MacAddress)" } | ConvertTo-Json`);
+    const result = join(this.dir, 'result.txt'), script = join(dirname(fileURLToPath(import.meta.url)), 'platform', 'flash.ps1');
+    rmSync(result, { force: true });
+    const job: FlashJob = { kind, phase: 'approve', message: 'Windows asks for permission. Choose Yes.', started: Date.now() };
+    this.job = job;
+    const quoted = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', `"${script}"`, '-Tool', `"${tool.path}"`, '-Image', `"${image.path}"`, '-Sha', image.sha, '-Mac', mac, '-AdapterMac', adapter.mac, '-Result', `"${result}"`].join(' ').replaceAll("'", "''");
+    const { code } = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `$ErrorActionPreference='Stop'; Start-Process powershell.exe -Verb RunAs -ArgumentList '${quoted}'`], 120_000).catch(() => ({ code: 1 }));
+    if (code !== 0) { job.phase = 'failed'; job.message = 'Permission was not given. Nothing was sent to the router.'; return; }
+    job.phase = 'running'; job.message = 'Follow the separate window that opened.';
+    void (async () => {
+      while (job.phase === 'running' && Date.now() - job.started < 40 * 60_000) {
+        await new Promise((r) => setTimeout(r, 1000));
+        if (!existsSync(result)) continue;
+        const text = readFileSync(result, 'utf8').replace(/^\uFEFF/, '').trim();
+        if (text === '') continue;
+        job.phase = text === '0' ? 'done' : 'failed';
+        job.message = text === '0' ? 'The router accepted the firmware.' : text === 'adapter' ? 'The tool could not find the network port. Nothing was sent.' : text === 'changed' ? 'The file changed at the last moment. Nothing was sent.' : 'The tool stopped before finishing. Read "If it fails" below, then try again.';
+      }
+      if (job.phase === 'running') { job.phase = 'failed'; job.message = 'No result after 40 minutes. Check the separate window.'; }
+    })();
+  }
+  state = () => ({ ready: { openwrt: Boolean(this.files.openwrt), stock: Boolean(this.files.stock), tool: Boolean(this.files.tool) }, busy: this.busy, error: this.error, job: this.job, version: VERSION, npcap: this.npcap });
+}

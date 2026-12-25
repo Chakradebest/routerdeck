@@ -20,7 +20,12 @@ It combines two projects:
 | Diagnostics | Ping, DNS lookup, trace route |
 | Router records | Firmware verdict per hardware revision, with sources |
 | Identify a router without a login | Proven on a real Netgear R8000. The Linksys method is tested against simulated devices only |
-| OpenWrt controls | Firewall review and fixes, ad blocking, Wi-Fi, guest network, WireGuard, router / access point / switch mode |
+| Firmware installation | Netgear R8000 only: OpenWrt, or back to Netgear's own. No Netgear login needed. **Not yet run on the real router** |
+| Filtering | Switches for ads, trackers, malware, adult sites, gambling, social networks and more, plus your own lists |
+| Protection | Firewall review and fixes, shield against malicious addresses, device check for open services |
+| Wi-Fi | WPA2, WPA3, both, WPA/WPA2 or Enhanced Open, guest network, password generator |
+| Operating modes | Router, repeater, extender, access point, switch |
+| WireGuard VPN | From your provider's file |
 | Timed rollback | The router undoes a change by itself unless you keep it within 90 seconds |
 | Help | Step-by-step guides, every page explained, problem solving, and progress from beginner to pro |
 | Connection guide | Live steps for plugging in a spare router |
@@ -29,7 +34,7 @@ It combines two projects:
 
 ## What it does not do
 
-It never flashes firmware, and never signs in to a router with original firmware or FreshTomato. The main router is protected by its hardware address: the app refuses to open its management page. Repeater, bridge and mesh modes are not built.
+It installs firmware on the Netgear R8000 only, and never signs in to a router with original firmware or FreshTomato. The main router is protected by its hardware address: the app refuses to open its management page. It is not a virus scanner, and mesh mode is not built.
 
 ## Install
 
@@ -43,6 +48,10 @@ powershell -ExecutionPolicy Bypass -File scripts\install.ps1
 ```
 
 Then open **RouterDeck** from the Start menu. See [INSTALLATION.md](docs/INSTALLATION.md) for updating and removal.
+
+## Built on
+
+[OpenWrt](https://openwrt.org), [adblock and banIP](https://github.com/openwrt/packages) by Dirk Brenken, blocklists by [AdGuard](https://github.com/AdguardTeam/AdGuardSDNSFilter), [HaGeZi](https://github.com/hagezi/dns-blocklists), [OISD](https://oisd.nl), [CERT Polska](https://cert.pl) and others, [nmrpflash](https://github.com/jclehner/nmrpflash), and the EFF word list (CC BY 3.0 US). The router and the app download these from their own projects. Each keeps its own licence.
 
 ## Documentation
 

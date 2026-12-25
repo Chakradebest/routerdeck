@@ -123,7 +123,7 @@ test('charts keep peaks and count lost replies in every bucket', () => {
   assert.ok(c.every((r) => r.ms !== null));
 });
 
-test('no code path exists that logs in to stock firmware or flashes any router', () => {
+test('no code path signs in to original firmware', () => {
   const src = readdirSync('server', { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts')).map((f) => readFileSync(`server/${f}`, 'utf8')).join('\n');
-  assert.doesNotMatch(src, /\bauthorization\b|x-jnap-authorization|jnap\/[a-z/]*Set[A-Z]|\/apply\.cgi|sysupgrade|firmware_upgrade|setSystemSettings/i);
+  assert.doesNotMatch(src, /\bauthorization\b|x-jnap-authorization|jnap\/[a-z/]*Set[A-Z]|\/apply\.cgi/i);
 });

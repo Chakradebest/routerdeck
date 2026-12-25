@@ -4,11 +4,20 @@ Do not flash a router until its row here is complete and you have the tools in h
 
 | Device | Known recovery | Ready? |
 |---|---|---|
-| R8000 | nmrpflash over Ethernet with a Netgear `.chk` image. Second option: CFE TFTP with a serial adapter | Needs label check and stock image download |
+| R8000 | nmrpflash over Ethernet with a Netgear `.chk` image. Second option: CFE TFTP with a serial adapter | Files verified and prepared by the app. Needs Npcap on the PC. Not rehearsed on the real router |
 | EA6900 v1.x | Second firmware slot after three failed boots, Linksys TFTP | Needs revision. NVRAM bug unresolved |
 | E2500 v4 | U-Boot TFTP with 3.3 V serial | Needs adapter and opened case |
 | E2500 v1–v3, E900 | OpenWrt lists it as unknown | Not ready |
 | PIX-LINK | Unknown | Not ready |
+
+## R8000: back to Netgear's firmware
+
+1. Open **Install firmware** and choose **Netgear's own firmware**.
+2. Type the confirmation, press Install and approve the Windows prompt.
+3. Switch the router off, press Enter in the window, and switch it on when it says it is waiting.
+4. No response? Repeat while holding Reset for the first 10 seconds.
+
+This works while the bootloader is intact, even if the firmware is broken. RouterDeck never writes to the bootloader itself.
 
 ## Before any flash
 

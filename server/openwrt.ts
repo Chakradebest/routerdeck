@@ -15,7 +15,12 @@ export interface Snapshot {
   interfaces: { name: string; proto: string; up: boolean; device: string; addresses: string[]; uptime: number }[];
   leases: { hostname: string; ip: string; mac: string }[];
   protocols: string[];
-  configs: Record<'network' | 'wireless' | 'dhcp' | 'firewall' | 'dropbear' | 'upnpd', Config | undefined>;
+  configs: Record<'network' | 'wireless' | 'dhcp' | 'firewall' | 'dropbear' | 'upnpd' | 'adblock' | 'banip', Config | undefined>;
+  /** Live Wi-Fi state per configured network. A saved network that is not on air has live = false. */
+  air: { section: string; live: boolean; signal?: number }[];
+  relayRunning?: boolean;
+  filter?: { status: string; domains: number; loaded: string[] };
+  shield?: { status: string; entries: number };
   emptyPassword: boolean;
 }
 
@@ -116,19 +121,56 @@ export class OpenWrtClient {
   async snapshot(): Promise<Snapshot> {
     type Info = { uptime: number; load: number[]; memory: { total: number; available?: number; free: number }; root?: { total: number; free: number } };
     type If = { interface: string; proto: string; up: boolean; l3_device?: string; device?: string; uptime?: number; 'ipv4-address'?: { address: string; mask: number }[] };
-    const [board, info, ifs, protos, leases, network, wireless, dhcp, firewall, dropbear, upnpd] = await Promise.all([
+    const [board, info, ifs, protos, leases, network, wireless, dhcp, firewall, dropbear, upnpd, adblock, banip] = await Promise.all([
       this.board(), this.call<Info>('system', 'info'), this.call<{ interface: If[] }>('network.interface', 'dump'),
       this.maybe<Record<string, unknown>>('network', 'get_proto_handlers'),
       this.maybe<{ dhcp_leases?: { hostname?: string; ipaddr: string; macaddr?: string }[] }>('luci-rpc', 'getDHCPLeases'),
-      ...(['network', 'wireless', 'dhcp', 'firewall', 'dropbear', 'upnpd'] as const).map(this.config),
+      ...(['network', 'wireless', 'dhcp', 'firewall', 'dropbear', 'upnpd', 'adblock', 'banip'] as const).map(this.config),
     ] as const) as [Snapshot['board'], Info, { interface: If[] }, Record<string, unknown> | undefined, { dhcp_leases?: { hostname?: string; ipaddr: string; macaddr?: string }[] } | undefined, ...(Config | undefined)[]];
+    // The relay add-on is a service, so it is missing from the protocol list.
+    const [services, air, ad, ban] = await Promise.all([this.maybe<Record<string, { running?: boolean }>>('rc', 'list', { name: 'relayd' }), this.air(), adblock ? this.readJson('/var/run/adblock/adblock.runtime.json') : undefined, banip ? this.readJson('/var/run/banIP/banIP.runtime.json') : undefined]);
+    const count = (v: unknown) => Number(String(v ?? '').replace(/\D/g, '')) || 0;
     return {
-      board, emptyPassword: this.emptyPassword, protocols: Object.keys(protos ?? {}),
+      air, relayRunning: services?.relayd?.running === true, filter: ad ? { status: String(ad.adblock_status ?? ''), domains: count(ad.blocked_domains), loaded: Array.isArray(ad.active_feeds) ? ad.active_feeds.map(String) : [] } : undefined,
+      shield: ban ? { status: String(ban.status ?? ''), entries: count(String(ban.element_count ?? '').split('(')[0]) } : undefined,
+      board, emptyPassword: this.emptyPassword, protocols: [...Object.keys(protos ?? {}), ...(services && 'relayd' in services ? ['relay'] : [])],
       system: { uptime: info.uptime, load: (info.load[0] ?? 0) / 65536, memTotal: info.memory.total, memAvailable: info.memory.available ?? info.memory.free, rootTotal: (info.root?.total ?? 0) * 1024, rootFree: (info.root?.free ?? 0) * 1024 },
       interfaces: ifs.interface.map((i) => ({ name: i.interface, proto: i.proto, up: i.up, device: i.l3_device ?? i.device ?? '', uptime: i.uptime ?? 0, addresses: (i['ipv4-address'] ?? []).map((a) => `${a.address}/${a.mask}`) })),
       leases: (leases?.dhcp_leases ?? []).map((l) => ({ hostname: l.hostname ?? '', ip: l.ipaddr, mac: (l.macaddr ?? '').toLowerCase() })),
-      configs: { network, wireless, dhcp, firewall, dropbear, upnpd },
+      configs: { network, wireless, dhcp, firewall, dropbear, upnpd, adblock, banip },
     };
+  }
+
+  private async readJson(path: string): Promise<Record<string, unknown> | undefined> {
+    const r = await this.maybe<{ data?: string }>('file', 'read', { path });
+    try { return r?.data ? JSON.parse(r.data) as Record<string, unknown> : undefined; } catch { return undefined; }
+  }
+  /** Lists that are switched on but were not loaded, for example because a download failed. */
+  async missingLists(): Promise<string[]> {
+    const [r, c] = [await this.readJson('/var/run/adblock/adblock.runtime.json'), await this.config('adblock')], g = Object.values(c ?? {}).find((s) => s['.type'] === 'adblock');
+    if (g?.adb_enabled !== '1' || !Array.isArray(r?.active_feeds)) return [];
+    const loaded = r.active_feeds.map(String);
+    return (Array.isArray(g.adb_feed) ? g.adb_feed : []).filter((f) => !loaded.includes(f));
+  }
+  addOnStatus = async (name: 'adblock' | 'banip') => { const r = await this.readJson(name === 'adblock' ? '/var/run/adblock/adblock.runtime.json' : '/var/run/banIP/banIP.runtime.json'); return String(r?.adblock_status ?? r?.status ?? ''); };
+  readFile = async (path: string) => (await this.maybe<{ data?: string }>('file', 'read', { path }))?.data ?? '';
+  writeFile = (path: string, data: string) => this.call('file', 'write', { path, data });
+  exec = (command: string, params: string[], timeoutMs = 60_000) => this.call<{ code?: number; stdout?: string }>('file', 'exec', { command, params }, timeoutMs);
+
+  async air(): Promise<Snapshot['air']> {
+    type Radio = { interfaces?: { section?: string; ifname?: string; iwinfo?: { ssid?: string; bssid?: string; signal?: number } }[] };
+    const r = await this.maybe<Record<string, Radio>>('luci-rpc', 'getWirelessDevices') ?? {};
+    // A radio can report "up" while the access point failed to start. Only a network name on air counts.
+    return Object.values(r).flatMap((x) => (x.interfaces ?? []).filter((i) => i.section).map((i) => ({ section: i.section!, live: Boolean(i.ifname && i.iwinfo?.ssid), signal: i.iwinfo?.signal })));
+  }
+  async scan(radio: string) {
+    const r = await this.call<{ results?: { ssid?: string; bssid: string; channel: number; signal: number; encryption?: { enabled?: boolean; wpa?: number[]; authentication?: string[] } }[] }>('iwinfo', 'scan', { device: radio }, 30_000);
+    return (r.results ?? []).filter((n) => n.ssid).map((n) => ({ ssid: n.ssid!, bssid: n.bssid, channel: n.channel, signal: n.signal, wpa: n.encryption?.enabled ? n.encryption.wpa ?? [] : [] })).sort((a, b) => b.signal - a.signal);
+  }
+  async setPassword(password: string) {
+    const r = await this.call<{ result?: boolean }>('luci', 'setPassword', { username: 'root', password });
+    if (r.result !== true) throw new RouterError('The router did not accept the new password.');
+    await this.login(password);
   }
 
   /** Downloads the router's own settings archive, the same file its web page offers. */

@@ -7,8 +7,8 @@ import { GUIDES, PROBLEMS, TOPICS, WORDS } from './help-content.ts';
 type Milestone = keyof PageProps['s']['milestones'];
 const PATH: { level: string; about: string; tasks: [Milestone, string, string][] }[] = [
   { level: 'Beginner', about: 'Know your own network', tasks: [['scan', 'Scan your network', 'devices'], ['named', 'Name one device', 'devices'], ['report', 'Download a report', 'settings']] },
-  { level: 'Comfortable', about: 'Meet your spare routers', tasks: [['recorded', 'Record a spare router', 'fleet'], ['inspected', 'Inspect it without a login', 'fleet'], ['backup', 'Store a settings backup', 'backups']] },
-  { level: 'Pro', about: 'Take control, safely', tasks: [['connected', 'Connect to an OpenWrt router', 'controls'], ['kept', 'Make a change and keep it', 'controls'], ['undone', 'Let a change undo itself', 'controls']] },
+  { level: 'Comfortable', about: 'Meet your spare routers', tasks: [['recorded', 'Record a spare router', 'fleet'], ['inspected', 'Inspect it without a login', 'fleet'], ['scanned', 'Check your devices for open doors', 'security']] },
+  { level: 'Pro', about: 'Take control, safely', tasks: [['flashed', 'Install OpenWrt on the R8000', 'install'], ['connected', 'Connect to an OpenWrt router', 'controls'], ['kept', 'Make a change and keep it', 'controls'], ['undone', 'Let a change undo itself', 'controls']] },
 ];
 
 export function HelpPage({ s, go }: PageProps) {
@@ -27,7 +27,7 @@ export function HelpPage({ s, go }: PageProps) {
     {problems.length > 0 && <Card title="When something goes wrong" wide>{problems.map(([a, b]) => <details key={a} className="fold" open={words.length > 0}><summary><b>{a}</b></summary><p>{b}</p></details>)}</Card>}
     {topics.length > 0 && <Card title="Every page explained" wide>{topics.map((t) => <details key={t.id} id={`help-${t.id}`} className="fold" open={words.length > 0 || t.id === target}><summary><b>{t.title}</b><span>{t.intro}</span></summary><dl>{t.can.map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b}</dd></div>)}</dl>{t.tip && <p className="tip-line"><b>Tip:</b> {t.tip}</p>}<button onClick={() => go(t.id)}>Open {t.title}</button></details>)}</Card>}
     {glossary.length > 0 && <Card title="Words explained" wide><dl className="words">{glossary.map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b}</dd></div>)}</dl></Card>}
-    {!words.length && <Card title="What RouterDeck will not do" wide><ul className="warnings"><li>Open or change your protected main router.</li><li>Install firmware.</li><li>Change routers that run original firmware or FreshTomato.</li><li>Send information about your network to anyone.</li></ul></Card>}
+    {!words.length && <Card title="What RouterDeck will not do" wide><ul className="warnings"><li>Open or change your protected main router.</li><li>Install firmware on anything but the Netgear R8000.</li><li>Scan files for viruses. Windows Security does that.</li><li>Change routers that run original firmware or FreshTomato.</li><li>Send information about your network to anyone.</li></ul></Card>}
     {words.length > 0 && topics.length + guides.length + problems.length + glossary.length === 0 && <p className="empty">Nothing found for "{q}". Try one simpler word.</p>}
   </>;
 }

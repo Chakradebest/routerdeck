@@ -26,6 +26,17 @@ OpenWrt is preferred where Wi-Fi works, because its API and timed rollback make 
 
 Routers on a 2.6 kernel should stay behind another firewall and never face the internet.
 
+## The R8000 image
+
+Built by OpenWrt's own [image service](https://sysupgrade.openwrt.org) from release 25.12.7, with ad blocking, banIP, WireGuard, relay and full WPA support inside, so the router needs no internet for its first start.
+
+| File | SHA-256 | Checks passed |
+|---|---|---|
+| OpenWrt with add-ons | From the build service for each build | Board U12H315T00_NETGEAR, length, both internal checksums |
+| Netgear 1.0.5.88 | `5c159e43b9f3ddec82fae236ff7c8552e47cf4641338d067177c3c9bf2bea9c4` | Same |
+
+Netgear lists the R8000 as [End of Service](https://support.netgear.com/support/product/r8000): no more security updates.
+
 ## Downloads
 
 Get images only from [downloads.openwrt.org](https://downloads.openwrt.org) or [freshtomato.org](https://freshtomato.org), and compare the SHA-256 before use.

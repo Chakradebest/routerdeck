@@ -7,6 +7,8 @@ import { identify, portOpen } from './inspect.ts';
 import { assertInspectable, isPrivateIPv4, normaliseMac, sameRouter } from './safety.ts';
 import { Managed } from './managed.ts';
 import type { Store } from './store.ts';
+import { Firmware, type ImageKind } from './firmware.ts';
+import { DOORS, scanDoors, type ScanResult } from './scan.ts';
 import type { AccessPoint, DnsReport, LanDevice, NetworkInfo, WifiInterface, WiredPort } from './types.ts';
 
 export const INTERNET_TARGET = '1.1.1.1';
@@ -19,10 +21,11 @@ export class Engine {
   private counter?: { alias: string; ts: number; rx: number; tx: number };
   private timers: NodeJS.Timeout[] = []; private stopTraffic?: () => void; private outage = 0;
   private busy = new Set<string>();
-  private store: Store; readonly startedAt = Date.now(); readonly managed: Managed;
-  constructor(store: Store) { this.store = store; this.managed = new Managed(store, (ip, id) => this.guard(ip, id)); }
+  private store: Store; readonly startedAt = Date.now(); readonly managed: Managed; readonly firmware: Firmware; doorScan?: { done: number; total: number };
+  constructor(store: Store, dataDir = '.') { this.store = store; this.firmware = new Firmware(dataDir); this.managed = new Managed(store, (ip, id) => this.guard(ip, id)); }
 
   start() {
+    this.firmware.checkNpcap();
     void this.refreshNetwork().then(() => { void this.samplePing(); void this.refreshDns(); });
     void this.refreshWifi();
     const every = (ms: number, f: () => Promise<unknown>) => this.timers.push(setInterval(() => { void f().catch((e) => console.error(e)); }, ms));
@@ -120,15 +123,51 @@ export class Engine {
     const d = this.store.fleet().find((x) => x.id === id);
     if (!d) throw new Error('Unknown device.');
     if (!d.ip) throw new Error('Enter the device\'s IP address first.');
-    await this.guard(d.ip, id);
+    const mac = await this.guard(d.ip, id);
     const [ssh, telnet, http, https] = await Promise.all([22, 23, 80, 443].map((p) => portOpen(d.ip, p)));
     const detected = http ? await identify(`http://${d.ip}`) : undefined;
+    if (detected?.model === 'R8000' && d.spare) this.store.setSetting('r8000Mac', mac);
     this.store.audit('Inspected a device', `${d.name} at ${d.ip}`);
     if (telnet) this.store.notify('critical', `Telnet is open on ${d.name}`, 'Telnet sends passwords unencrypted. Turn it off if the device allows it.');
     const mismatch = detected?.model !== undefined && !MODELS.find((m) => m.id === id)!.match.test(detected.model) && !/openwrt|luci|tomato/i.test(detected.model);
     const ports = { ssh, telnet, http, https };
     this.store.setDetected(id, { ...(detected ?? { method: '', at: Date.now() }), ports, mismatch });
     return { detected, ports, mismatch };
+  }
+
+  /** Looks for risky services on home devices. Protected routers are never included. */
+  async checkDoors() {
+    if (this.doorScan) throw new Error('A check is already running.');
+    const all = this.devices().filter((d) => d.online), targets = all.filter((d) => !d.protected && d.role === 'device').map(({ mac, ip }) => ({ mac, ip }));
+    if (!targets.length) throw new Error('Scan your network on the Devices page first.');
+    this.doorScan = { done: 0, total: targets.length };
+    try {
+      const devices = await scanDoors(targets, (done) => { if (this.doorScan) this.doorScan.done = done; });
+      this.store.setSetting('doors', { at: Date.now(), devices, skipped: all.length - targets.length } satisfies ScanResult);
+      this.store.audit('Checked devices for open services', `${devices.length} devices`);
+    } finally { this.doorScan = undefined; }
+  }
+
+  firmwareChecks() { this.firmware.checkNpcap(); return this.firmware.checks(this.store.fleet().find((f) => f.id === 'r8000'), this.ports, this.internetVia, this.store.setting<string | undefined>('r8000Mac', undefined)); }
+  async flash(kind: ImageKind, confirm: string) {
+    if (confirm !== 'INSTALL R8000') throw new Error('Type INSTALL R8000 to confirm.');
+    this.firmware.checkNpcap(); await this.refreshNetwork();
+    if (this.managed.busy()) throw new Error('Finish the current change first.');
+    const failed = this.firmwareChecks().filter((c) => !c.ok && (c.recovery || kind === 'openwrt'));
+    if (failed.length) throw new Error(`Not ready: ${failed.map((f) => f.label).join('; ')}.`);
+    const mac = this.store.setting<string>('r8000Mac', '');
+    if (this.protectedMacs().some((p) => sameRouter(p, mac))) throw new Error('This is a protected router.');
+    const port = this.ports.find((p) => p.connected) ?? this.ports[0];
+    if (!port) throw new Error('This PC has no wired network port.');
+    this.store.audit('Started a firmware installation', kind);
+    await this.firmware.flash(kind, mac, port.name);
+  }
+  /** After an installation the router starts fresh, at OpenWrt's or Netgear's default address. */
+  finishFlash() {
+    const j = this.firmware.job;
+    if (j?.phase !== 'done') throw new Error('No finished installation.');
+    this.store.moveFleet('r8000', '192.168.1.1'); this.store.pair('r8000'); this.store.setDetected('r8000', undefined);
+    this.store.audit('Installed firmware', j.kind); this.firmware.job = undefined;
   }
 
   devices(): LanDevice[] {
@@ -159,7 +198,8 @@ export class Engine {
       stability: { gateway: summarise('Router', this.store.pings('gateway', since)), internet: summarise('Internet', this.store.pings('internet', since)) },
       fleet: this.store.fleet().map((d) => { const m = MODELS.find((x) => x.id === d.id)!; return { ...d, managed: this.managed.view(d.id), verdict: verdictFor(d.id, d.revision), revisions: Object.keys(m.revisions), labelHint: m.labelHint }; }),
       notices: this.store.notices(), backups: this.store.backups(), audit: this.store.audits(), protectedMacs: this.protectedMacs(), scanning: this.busy.has('scan'),
-      ports: this.ports, internetVia: this.internetVia, onMain: this.onMain, pending: this.managed.pending, changes: this.store.changes(), options: Managed.options, milestones: this.store.milestones(),
+      ports: this.ports, internetVia: this.internetVia, onMain: this.onMain, pending: this.managed.pending, changes: this.store.changes(), options: Managed.options, milestones: this.store.milestones(), firmware: { ...this.firmware.state(), checks: this.firmwareChecks() },
+      doors: { list: DOORS, running: this.doorScan, result: this.store.setting<ScanResult | undefined>('doors', undefined) },
       health: { startedAt: this.startedAt, memoryMb: Math.round(process.memoryUsage().rss / 1048576) },
     };
   }

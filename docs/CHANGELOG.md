@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0, 24 December 2026
+
+- Install firmware: puts OpenWrt or Netgear's own firmware on the R8000 over the cable, without a Netgear login. Files, board and checksums are verified first.
+- Filtering with 11 list switches, safe search, forced DNS, own blocked and allowed sites. Failed lists are retried and reported.
+- Shield against malicious addresses, and a check of home devices for open services.
+- Repeater and extender modes, five types of Wi-Fi security, password generator, router password change.
+- After a Wi-Fi change the app checks that the network is really on air before you decide.
+
 ## 0.3.0, 24 December 2026
 
 - Help page with guides, page explanations, problem solving, word list, search and real progress. Every page links to its own help.

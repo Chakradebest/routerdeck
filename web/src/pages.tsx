@@ -109,10 +109,17 @@ export function Bandwidth({ s }: PageProps) {
   return <><Range v={hours} set={setHours} /><Card title="Traffic on this PC" sub={`${s.network?.interfaceAlias ?? 'No connection'}. Other devices' traffic never passes through this PC, so it cannot be counted here.`} wide><LineChart height={260} label="Download and upload on this PC" series={traffic(h)} format={bits} /></Card></>;
 }
 
-export function Security({ s, go }: PageProps) {
-  return <Card title="Security findings" sub="Each result states the evidence behind it." wide><Findings list={s.findings} />
+export function DoorScan({ s, reload }: { s: AppState; reload: () => Promise<void> }) {
+  const { list, running, result: r } = s.doors, name = (mac: string, ip: string) => { const d = s.devices.find((x) => x.mac === mac); return d ? `${deviceName(d)} (${ip})` : ip; };
+  const hits = (r?.devices ?? []).filter((d) => d.doors.length);
+  return <Card title="Check my devices for open doors" sub={running ? `Checked ${running.done} of ${running.total} devices` : r ? `Last checked ${when(r.at)}: ${r.devices.length} devices` : 'Looks for risky services on your devices. Takes a few seconds.'} wide action={<Action kind="primary" run={async () => { const t = setInterval(() => void reload(), 1500); try { await api('/security/scan', 'POST'); } finally { clearInterval(t); await reload(); } }}>Start check</Action>}>
+    {r && (hits.length ? <ul className="findings">{hits.flatMap((d) => d.doors.map((p) => list.find((x) => x.port === p)!).sort((a, b) => ['critical', 'warning', 'info'].indexOf(a.risk) - ['critical', 'warning', 'info'].indexOf(b.risk)).map((o) => <li key={d.mac + o.port}><Status level={o.risk} /><div><b>{o.name} on {name(d.mac, d.ip)}</b><p>{o.why}</p></div></li>))}</ul> : <p>None of the checked services is open.</p>)}
+    <p className="note">Checks {list.length} well-known services by trying to connect. No passwords are tried. Protected routers are skipped. This is not a virus scan.</p></Card>;
+}
+export function Security({ s, go, reload }: PageProps) {
+  return <><Card title="Security findings" sub="Each result states the evidence behind it." wide><Findings list={s.findings} />
     {!s.upnpScanned && <p className="note">UPnP has not been checked yet. <button className="link" onClick={() => go('devices')}>Run a network scan</button> to include it.</p>}
-    <p className="note">Your main router's own firewall, firmware and admin settings are not checked, because RouterDeck never logs in to it.</p></Card>;
+    <p className="note">Your main router's own firewall, firmware and admin settings are not checked, because RouterDeck never logs in to it.</p></Card><DoorScan s={s} reload={reload} /></>;
 }
 
 export function Diagnostics() {
@@ -135,7 +142,7 @@ function InspectResult({ f, go }: { f: Fleet; go: PageProps['go'] }) {
     <Status level={level}>{title}</Status>
     {(d.firmware || d.revision) && <p>{d.firmware && <>Installed firmware: <b>{d.firmware}</b></>}{d.revision && <> Hardware revision reported: <b>{d.revision}</b></>}</p>}
     {d.ports && <p>{open.length ? `Management services that answer: ${open.join(', ')}.` : 'No management service answers.'}{d.ports.telnet && ' Telnet is unencrypted. Turn it off if you can.'}</p>}
-    <p><b>Next:</b> {d.mismatch ? 'check which router is plugged in, or enter this address on the right card.' : openwrt ? 'open Router controls to manage it.' : d.model ? 'it runs its original firmware, so RouterDeck can identify it but not change it. Controls become available once it runs OpenWrt.' : 'compare the label on the router with this card. Some devices only identify themselves after a login.'}</p>
+    <p><b>Next:</b> {d.mismatch ? 'check which router is plugged in, or enter this address on the right card.' : openwrt ? 'open Router controls to manage it.' : d.model ? /R8000/.test(d.model) ? 'it runs its original firmware. To manage it from here, open Install firmware and put OpenWrt on it.' : 'it runs its original firmware, so RouterDeck can identify it but not change it. Controls become available once it runs OpenWrt.' : 'compare the label on the router with this card. Some devices only identify themselves after a login.'}</p>
     <div className="buttons">{openwrt && <button onClick={() => go('controls')}>Open Router controls</button>}<small>Inspected {when(d.at)}</small></div>
   </div>;
 }
@@ -163,7 +170,7 @@ function FleetCard({ f, reload, go }: { f: Fleet; reload: () => Promise<void>; g
 }
 export function FleetPage({ s, reload, go }: PageProps) {
   const [wrt, setWrt] = useState<string>();
-  return <><div className="banner"><p>RouterDeck does not flash firmware. Record what each label says to get the right recommendation.</p><Action run={async () => { const r = await api<{ stable: string; reviewed: string; newer: boolean }>('/check/openwrt', 'POST'); setWrt(r.newer ? `OpenWrt ${r.stable} is out. These recommendations were reviewed against ${r.reviewed}.` : `OpenWrt ${r.stable} is current and matches these recommendations.`); }}>Check OpenWrt release</Action>{wrt && <p>{wrt}</p>}</div>
+  return <><div className="banner"><p>Record what each label says to get the right recommendation. Firmware can be installed on the R8000 only.</p><button onClick={() => go('install')}>Install firmware</button><Action run={async () => { const r = await api<{ stable: string; reviewed: string; newer: boolean }>('/check/openwrt', 'POST'); setWrt(r.newer ? `OpenWrt ${r.stable} is out. These recommendations were reviewed against ${r.reviewed}.` : `OpenWrt ${r.stable} is current and matches these recommendations.`); }}>Check OpenWrt release</Action>{wrt && <p>{wrt}</p>}</div>
     <div className="grid two">{s.fleet.map((f) => <FleetCard key={f.id} f={f} reload={reload} go={go} />)}</div></>;
 }
 

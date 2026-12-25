@@ -9,7 +9,7 @@
 | 3 Architecture | Done | |
 | 4 Interface | Working, on real data | |
 | 5 Backend | Working, with an OpenWrt adapter | |
-| 6 First router (R8000) | Not started | Label, power, stock image, owner's approval |
+| 6 First router (R8000) | Image, tool and way back ready | Owner installs Npcap and presses Install |
 | 7 Networking controls | Working on a virtual router | Repeat on the R8000 |
 | 8 Security controls | Working on a virtual router | Repeat on the R8000 |
 | 9 More routers | Not started | Phase 7 |

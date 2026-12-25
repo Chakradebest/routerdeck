@@ -1,17 +1,18 @@
 import { StrictMode, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Activity, Archive, Bell, CircleQuestionMark, Gauge, Globe, LayoutDashboard, Network, Plug, Router, Settings, ShieldCheck, SlidersHorizontal, Stethoscope, Users, Wifi as WifiIcon } from 'lucide-react';
+import { Activity, Archive, Bell, CircleQuestionMark, Download, Gauge, Globe, LayoutDashboard, Network, Plug, Router, Settings, ShieldCheck, SlidersHorizontal, Stethoscope, Users, Wifi as WifiIcon } from 'lucide-react';
 import { api, type AppState } from './api.ts';
 import * as P from './pages.tsx';
+import { InstallPage } from './install.tsx';
 import { HelpPage } from './help.tsx';
 import { ConnectPage, ControlsPage, PendingBar } from './controls.tsx';
 import './styles.css';
 
 const NAV = [
   ['overview', 'Overview', LayoutDashboard], ['map', 'Network map', Network], ['devices', 'Devices', Users], ['wifi', 'Wi-Fi', WifiIcon], ['internet', 'Internet', Globe], ['bandwidth', 'Bandwidth', Activity],
-  ['security', 'Security', ShieldCheck], ['diagnostics', 'Diagnostics', Stethoscope], ['connect', 'Connect a router', Plug], ['fleet', 'Routers', Router], ['controls', 'Router controls', SlidersHorizontal], ['backups', 'Backups', Archive], ['notices', 'Notifications', Bell], ['settings', 'Settings', Settings], ['help', 'Help', CircleQuestionMark],
+  ['security', 'Security', ShieldCheck], ['diagnostics', 'Diagnostics', Stethoscope], ['connect', 'Connect a router', Plug], ['fleet', 'Routers', Router], ['install', 'Install firmware', Download], ['controls', 'Router controls', SlidersHorizontal], ['backups', 'Backups', Archive], ['notices', 'Notifications', Bell], ['settings', 'Settings', Settings], ['help', 'Help', CircleQuestionMark],
 ] as const;
-const PAGES: Record<string, (p: P.PageProps) => React.ReactNode> = { overview: P.Overview, map: P.MapPage, devices: P.Devices, wifi: P.Wifi, internet: P.Internet, bandwidth: P.Bandwidth, security: P.Security, diagnostics: P.Diagnostics, fleet: P.FleetPage, backups: P.Backups, connect: ConnectPage, controls: ControlsPage, notices: P.Notices, help: HelpPage };
+const PAGES: Record<string, (p: P.PageProps) => React.ReactNode> = { overview: P.Overview, map: P.MapPage, devices: P.Devices, wifi: P.Wifi, internet: P.Internet, bandwidth: P.Bandwidth, security: P.Security, diagnostics: P.Diagnostics, fleet: P.FleetPage, backups: P.Backups, connect: ConnectPage, install: InstallPage, controls: ControlsPage, notices: P.Notices, help: HelpPage };
 
 function App() {
   const [s, setS] = useState<AppState>();

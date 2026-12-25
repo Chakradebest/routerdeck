@@ -1,10 +1,11 @@
 import { isIPv4 } from 'node:net';
 import type { Config, Section, Snapshot, UciOp } from './openwrt.ts';
 import type { Finding } from './types.ts';
+import { feedsFor, FILTERS, SHIELD_FEEDS } from './filters.ts';
 
 export class ChangeError extends Error {}
 export interface DiffLine { where: string; before: string; after: string }
-export interface Plan { title: string; explain: string; ops: UciOp[]; diff: DiffLine[]; warnings: string[]; newAddress?: string }
+export interface Plan { title: string; explain: string; ops: UciOp[]; diff: DiffLine[]; warnings: string[]; newAddress?: string; onAir?: string[]; uplink?: boolean }
 export type Params = Record<string, unknown>;
 
 const SECRET = /key|password|secret|psk/i;
@@ -65,6 +66,57 @@ function dnsFilter(s: Snapshot, p: Params): Plan {
     warnings: ['The chosen company sees the names of the sites your devices look up.', 'Devices with their own DNS setting, and ads served from the same address as the content, are not affected.'] };
 }
 
+function filters(s: Snapshot, p: Params): Plan {
+  const b = new Builder(s), id = ofType(s.configs.adblock, 'adblock')[0]?.[0], cur = id ? s.configs.adblock![id]! : {};
+  if (!id) throw new ChangeError('The adblock package is not installed on this router. The image RouterDeck prepares includes it.');
+  if (p.enabled === false) {
+    b.set('adblock', id, { adb_enabled: '0' });
+    return { title: 'Turn all filtering off', explain: 'Your choices are remembered for when you turn it on again.', ops: b.ops, diff: b.diff, warnings: [] };
+  }
+  const ids = Array.isArray(p.categories) ? p.categories.filter((x): x is string => typeof x === 'string' && FILTERS.some((f) => f.id === x)) : [];
+  const { feeds, hagezi } = feedsFor(ids, list(cur.adb_feed), list(cur.adb_hag_feed));
+  if (!feeds.length) throw new ChangeError('Choose at least one filter, or turn filtering off.');
+  b.set('adblock', id, { adb_enabled: '1', adb_feed: feeds, adb_safesearch: p.safeSearch === true ? '1' : '0', adb_nftforce: p.force === true ? '1' : '0', ...(p.force === true ? { adb_nftdevforce: ['br-lan'], adb_nftportforce: ['53', '853'] } : {}) });
+  if (hagezi.length) b.set('adblock', id, { adb_hag_feed: hagezi }); else b.unset('adblock', id, ['adb_hag_feed']);
+  const warnings = ['The router downloads the lists itself, so it needs internet. Loading takes from 10 seconds to a few minutes.', 'Adverts that come from the same address as the video or page, such as on YouTube, cannot be blocked this way.'];
+  if (ids.length > 6) warnings.push('Many lists use a lot of memory. Watch "Memory free" afterwards and turn some off if it gets low.');
+  return { title: 'Change filtering', explain: `On: ${FILTERS.filter((f) => ids.includes(f.id)).map((f) => f.label).join(', ') || 'your own lists only'}.`, ops: b.ops, diff: b.diff, warnings };
+}
+
+function shield(s: Snapshot, p: Params): Plan {
+  const b = new Builder(s), id = ofType(s.configs.banip, 'banip')[0]?.[0];
+  if (!id) throw new ChangeError('The banIP package is not installed on this router. The image RouterDeck prepares includes it.');
+  if (p.enabled === false) { b.set('banip', id, { ban_enabled: '0' }); return { title: 'Turn the malicious address shield off', explain: 'Stops blocking known attackers and malware servers by address.', ops: b.ops, diff: b.diff, warnings: [] }; }
+  const own = list(s.configs.banip![id]!.ban_feed).filter((f) => !SHIELD_FEEDS.includes(f));
+  b.set('banip', id, { ban_enabled: '1', ban_autodetect: '1', ban_feed: [...SHIELD_FEEDS, ...own] });
+  return { title: 'Turn the malicious address shield on', explain: 'Blocks traffic to and from known attackers, botnets and malware servers.', ops: b.ops, diff: b.diff,
+    warnings: ['This is not antivirus. It does not look inside files, so keep Windows Security on.', 'The router needs internet to download the lists.'] };
+}
+function blockSites(s: Snapshot, p: Params): Plan {
+  const b = new Builder(s), [id, cur] = dnsmasq(s), names = parseSites(str(p, 'sites', 5000));
+  const other = list(cur.address).filter((a) => !/^\/[^/]+\/$/.test(a)), wanted = [...other, ...names.map((n) => `/${n}/`)];
+  if (wanted.length) b.set('dhcp', id, { address: wanted }); else b.unset('dhcp', id, ['address']);
+  return { title: 'Change my blocked sites', explain: names.length ? `Blocked, including everything below them: ${names.join(', ')}.` : 'No sites of your own are blocked.', ops: b.ops, diff: b.diff, warnings: [] };
+}
+export function parseSites(text: string): string[] {
+  const names = [...new Set(text.toLowerCase().split(/[\s,;]+/).map((x) => x.replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/^www\./, '')).filter(Boolean))];
+  for (const n of names) if (!/^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}$/.test(n)) throw new ChangeError(`"${n}" is not a website name. Write it like example.com.`);
+  if (names.length > 200) throw new ChangeError('Enter 200 sites at most.');
+  return names;
+}
+export const blockedSites = (s: Snapshot) => list(ofType(s.configs.dhcp, 'dnsmasq')[0]?.[1].address).flatMap((a) => /^\/([^/]+)\/$/.exec(a)?.[1] ?? []);
+
+/** Every Wi-Fi security mode offered, strongest first. */
+export const SECURITY = [
+  { id: 'sae', label: 'WPA3 only', about: 'Strongest. Devices from before about 2019 cannot join.', key: true, wpa3: true },
+  { id: 'sae-mixed', label: 'WPA2 and WPA3', about: 'Each device uses the best it supports.', key: true, wpa3: true },
+  { id: 'psk2+ccmp', label: 'WPA2 only', about: 'Works with nearly everything. The safe choice for the R8000.', key: true, wpa3: false },
+  { id: 'psk-mixed+ccmp', label: 'WPA and WPA2', about: 'Only for very old devices. Weaker, because it still accepts WPA.', key: true, wpa3: false },
+  { id: 'owe', label: 'Enhanced Open', about: 'No password, but encrypted. For guests with recent devices.', key: false, wpa3: true },
+];
+const sameSecurity = (a: string) => (a === 'psk2' ? 'psk2+ccmp' : a);
+const wpa3Note = 'WPA3 and Enhanced Open often fail on Broadcom radios such as those in the R8000. RouterDeck checks whether the network is really on air. If not, let it undo.';
+
 const CHANNELS: Record<string, string[]> = { '2g': ['auto', ...Array.from({ length: 13 }, (_, i) => String(i + 1))], '5g': ['auto', '36', '40', '44', '48', '149', '153', '157', '161'] };
 /** OpenWrt writes "00" for a radio whose country was never chosen. */
 export const hasCountry = (r?: Section) => /^[A-Z]{2}$/.test(String(r?.country ?? ''));
@@ -76,13 +128,16 @@ function wifi(s: Snapshot, p: Params): Plan {
   if (!i || i['.type'] !== 'wifi-iface') throw new ChangeError('Choose one of the router\'s Wi-Fi networks.');
   const radio = String(i.device), r = s.configs.wireless?.[radio];
   if (!r) throw new ChangeError('That network has no radio.');
-  const enabled = p.enabled !== false, ssid = str(p, 'ssid', 64), key = str(p, 'key', 64), channel = str(p, 'channel') || String(r.channel ?? 'auto'), encryption = str(p, 'encryption') || String(i.encryption ?? '');
+  const enabled = p.enabled !== false, ssid = str(p, 'ssid', 64), key = str(p, 'key', 64), channel = str(p, 'channel') || String(r.channel ?? 'auto'), encryption = sameSecurity(str(p, 'encryption') || String(i.encryption ?? '')), security = SECURITY.find((x) => x.id === encryption);
   const warnings: string[] = [];
   checkName(ssid);
   if (channel !== String(r.channel) && !(CHANNELS[String(r.band)] ?? []).includes(channel)) throw new ChangeError('That channel is not offered for this radio.');
-  if (enabled && !['psk2', 'sae', 'sae-mixed'].includes(encryption)) throw new ChangeError('Choose WPA2 or WPA3. Open networks are not offered.');
+  if (enabled && !security) throw new ChangeError('Choose a type of security. Networks without encryption are not offered.');
+  if (security?.wpa3 && enabled) warnings.push(wpa3Note);
+  if (encryption === 'psk-mixed+ccmp') warnings.push('This also accepts the outdated WPA. Use it only while you still need an old device.');
+  if (encryption === 'owe') warnings.push('Anyone nearby can join, because there is no password.');
   if (key) checkKey(key);
-  else if (enabled && !i.key) throw new ChangeError('This network has no password yet. Enter one.');
+  else if (enabled && security?.key && !i.key) throw new ChangeError('This network has no password yet. Enter one.');
   if (enabled && !hasCountry(r)) {
     if (!/^[A-Z]{2}$/.test(str(p, 'country'))) throw new ChangeError('Enter your two-letter country code, so the radio follows local rules.');
   }
@@ -93,8 +148,8 @@ function wifi(s: Snapshot, p: Params): Plan {
   const country = str(p, 'country') || (hasCountry(r) ? String(r.country) : '');
   if (country && !/^[A-Z]{2}$/.test(country)) throw new ChangeError('Enter your two-letter country code.');
   if (country) for (const [each] of ofType(s.configs.wireless, 'wifi-device')) b.set('wireless', each, { country });
-  b.set('wireless', id, { ssid, encryption, disabled: enabled ? '0' : '1', ...(key ? { key } : {}) });
-  return { title: `Change Wi-Fi "${ssid}"`, explain: 'Changes the name, password, security or channel.', ops: b.ops, diff: b.diff, warnings };
+  b.set('wireless', id, { ssid, encryption, disabled: enabled ? '0' : '1', ...(key && security?.key ? { key } : {}) });
+  return { title: `Change Wi-Fi "${ssid}"`, explain: security ? `Security: ${security.label}. ${security.about}` : 'Changes this network.', ops: b.ops, diff: b.diff, warnings, onAir: enabled ? [id] : [] };
 }
 
 function guest(s: Snapshot, p: Params): Plan {
@@ -107,7 +162,9 @@ function guest(s: Snapshot, p: Params): Plan {
   if (r?.['.type'] !== 'wifi-device') throw new ChangeError('This router has no usable Wi-Fi radio, so a guest network is not possible.');
   if (isOn(r.disabled) || !hasCountry(r)) throw new ChangeError('Turn on normal Wi-Fi on this radio first.');
   if (!zone(s, 'wan')) throw new ChangeError('This router has no internet zone in its firewall.');
-  checkName(ssid); checkKey(key);
+  const security = SECURITY.find((x) => x.id === (str(p, 'encryption') || 'psk2+ccmp'));
+  if (!security) throw new ChangeError('Choose a type of security.');
+  checkName(ssid); if (security.key) checkKey(key);
   if (s.interfaces.some((i) => i.addresses.some((a) => a.startsWith('10.77.0.')))) if (!s.configs.network?.rdguest) throw new ChangeError('10.77.0.x is already in use on this router.');
   b.add('network', 'device', 'rd_guest_dev', { name: 'br-rdguest', type: 'bridge', bridge_empty: '1' });
   b.add('network', 'interface', 'rdguest', { proto: 'static', device: 'br-rdguest', ipaddr: '10.77.0.1', netmask: '255.255.255.0' });
@@ -116,9 +173,9 @@ function guest(s: Snapshot, p: Params): Plan {
   b.add('firewall', 'forwarding', 'rd_guest_wan', { src: 'rdguest', dest: 'wan' });
   b.add('firewall', 'rule', 'rd_guest_dhcp', { name: 'RouterDeck guest DHCP', src: 'rdguest', proto: ['udp'], dest_port: '67', target: 'ACCEPT', family: 'ipv4' });
   b.add('firewall', 'rule', 'rd_guest_dns', { name: 'RouterDeck guest DNS', src: 'rdguest', proto: ['tcp', 'udp'], dest_port: '53', target: 'ACCEPT' });
-  b.add('wireless', 'wifi-iface', 'rd_guest_wifi', { device: radio, mode: 'ap', network: ['rdguest'], ssid, encryption: 'psk2', key, isolate: '1' });
-  return { title: `Add guest network "${ssid}"`, explain: 'Guests reach the internet only. They cannot reach this router\'s settings, your other devices or each other.', ops: b.ops, diff: b.diff,
-    warnings: ['If this router sits behind your main router, guests could still reach devices on the main network. Isolation there needs an extra rule, which is not included.'] };
+  b.add('wireless', 'wifi-iface', 'rd_guest_wifi', { device: radio, mode: 'ap', network: ['rdguest'], ssid, encryption: security.id, ...(security.key ? { key } : {}), isolate: '1' });
+  return { title: `Add guest network "${ssid}"`, explain: 'Guests reach the internet only. They cannot reach this router\'s settings, your other devices or each other.', ops: b.ops, diff: b.diff, onAir: ['rd_guest_wifi'],
+    warnings: [...(security.wpa3 ? [wpa3Note] : []), 'If this router sits behind your main router, guests could still reach devices on the main network. Isolation there needs an extra rule, which is not included.'] };
 }
 
 const sameNet = (a: string, b: string) => a.split('.').slice(0, 3).join('.') === b.split('.').slice(0, 3).join('.');
@@ -128,11 +185,15 @@ export const lanAddress = (s: Snapshot): string => (list(lanOf(s).ipaddr)[0] ?? 
 export const MODES = {
   router: { label: 'Router', explain: 'Its own network, with its own addresses and firewall. Connect its WAN port to another router if it needs internet.', needs: 'Nothing extra' },
   ap: { label: 'Access point', explain: 'Extends an existing network over a cable. The main router keeps handing out addresses.', needs: 'A free address on the main network, and a cable between LAN ports' },
+  repeater: { label: 'Repeater', explain: 'Joins an existing Wi-Fi network and shares its internet through its own separate network. The most dependable wireless choice.', needs: 'The name and password of the Wi-Fi it should join' },
+  extender: { label: 'Extender', explain: 'Joins an existing Wi-Fi network and passes it on, so all devices share one network. Experimental, and slower.', needs: 'The name and password of the Wi-Fi it should join, and the relay add-on' },
   switch: { label: 'Switch', explain: 'Like access point, with Wi-Fi turned off. Only the LAN ports are used.', needs: 'A free address on the main network, and a cable between LAN ports' },
 } as const;
-export const UNAVAILABLE_MODES = [['Repeater or extender', 'Not built. It depends on each radio driver and must be tested on the physical router'], ['Wireless bridge', 'Not built, for the same reason'], ['Mesh', 'Not expected to work with the Broadcom radios here']];
+export const UNAVAILABLE_MODES = [['Mesh', 'Not expected to work with the Broadcom radios here']];
 
 export function currentMode(s: Snapshot): keyof typeof MODES {
+  if (s.configs.network?.rdrelay) return 'extender';
+  if (s.configs.network?.rdwwan) return 'repeater';
   if (!isOn(s.configs.dhcp?.lan?.ignore)) return 'router';
   const ifs = ofType(s.configs.wireless, 'wifi-device');
   return ifs.length > 0 && ifs.every(([, r]) => isOn(r.disabled)) ? 'switch' : 'ap';
@@ -146,24 +207,62 @@ function mode(s: Snapshot, p: Params, host: string): Plan {
   // OpenWrt may store the address as "192.168.1.1/24" in a list, so the same style is written back.
   const styled = Array.isArray(lan.ipaddr) ? [address + (lan.ipaddr[0]?.includes('/') ? `/${lan.ipaddr[0].split('/')[1]}` : '')] : String(lan.ipaddr ?? '').includes('/') ? `${address}/${String(lan.ipaddr).split('/')[1]}` : address;
   if (moved) b.set('network', 'lan', { ipaddr: styled });
-  if (m === 'router') {
+  const wireless = m === 'repeater' || m === 'extender', wan = zone(s, 'wan'), lanZone = zone(s, 'lan');
+  const member = (z: [string, Section] | undefined, on: boolean) => { if (!z) return; const n = list(z[1].network); if (n.includes('rdwwan') !== on) b.set('firewall', z[0], { network: on ? [...n, 'rdwwan'] : n.filter((x) => x !== 'rdwwan') }); };
+  let onAir: string[] | undefined;
+  const stopDhcp = () => {
+    const d = s.configs.dhcp?.lan ?? {};
+    b.set('dhcp', 'lan', { ignore: '1', ...(d.ra && d.ra !== 'disabled' ? { rd_ra: String(d.ra), rd_dhcpv6: String(d.dhcpv6 ?? 'disabled') } : {}), ...(d.ra ? { ra: 'disabled' } : {}), ...(d.dhcpv6 ? { dhcpv6: 'disabled' } : {}), ...(d.dhcpv4 ? { dhcpv4: 'disabled' } : {}) });
+  };
+  if (wireless) {
+    const radio = str(p, 'radio'), r = s.configs.wireless?.[radio], ssid = str(p, 'ssid', 64), key = str(p, 'key', 64), country = str(p, 'country') || (hasCountry(r) ? String(r!.country) : ''), security = str(p, 'encryption') || 'psk2+ccmp';
+    if (r?.['.type'] !== 'wifi-device') throw new ChangeError('This router has no usable Wi-Fi radio for this mode.');
+    if (!/^[A-Z]{2}$/.test(country)) throw new ChangeError('Enter your two-letter country code, so the radio follows local rules.');
+    if (!SECURITY.some((x) => x.id === security)) throw new ChangeError('Choose the security type of the Wi-Fi it should join.');
+    checkName(ssid);
+    if (!/^[\x20-\x7e]{8,63}$/.test(key) && !(key === '' && s.configs.wireless?.rd_uplink?.key)) throw new ChangeError('Enter the password of the Wi-Fi it should join.');
+    if (!wan || !lanZone) throw new ChangeError('This router does not have the standard firewall zones.');
+    if (m === 'extender' && !s.protocols.includes('relay')) throw new ChangeError('The relay add-on is not installed. The image RouterDeck prepares includes it. Repeater mode works without it.');
+    for (const [each] of ofType(s.configs.wireless, 'wifi-device')) b.set('wireless', each, { country });
+    b.set('wireless', radio, { disabled: '0', channel: 'auto' });
+    // The joining radio follows the other network's channel, so its own network is paused and restored later.
+    for (const [id, i] of ofType(s.configs.wireless, 'wifi-iface')) {
+      if (i.device === radio && id !== 'rd_uplink' && !isOn(i.disabled)) b.set('wireless', id, { disabled: '1', rd_paused: '1' });
+      if (i.device !== radio && isOn(i.rd_paused)) { b.set('wireless', id, { disabled: '0' }); b.unset('wireless', id, ['rd_paused']); }
+    }
+    // Its own metric, because two routes with the same one replace each other and the cable's route would not come back.
+    b.add('network', 'interface', 'rdwwan', { proto: 'dhcp', metric: '20' });
+    b.add('wireless', 'wifi-iface', 'rd_uplink', { device: radio, mode: 'sta', network: ['rdwwan'], ssid, encryption: security, ...(key ? { key } : {}) });
+    member(wan, m === 'repeater'); member(lanZone, m === 'extender');
+    if (m === 'extender') { b.add('network', 'interface', 'rdrelay', { proto: 'relay', network: ['lan', 'rdwwan'] }); b.set('firewall', lanZone[0], { forward: 'ACCEPT' }); }
+    else b.remove('network', 'rdrelay');
+    onAir = ['rd_uplink'];
+    warnings.push(`This router's address range must differ from the network it joins. It now uses ${address.split('.').slice(0, 3).join('.')}.x.`, 'One radio is busy with the connection. Your own Wi-Fi uses the others, so set one up in the Wi-Fi panel.');
+    if (m === 'extender') warnings.push('Experimental. After you keep it, your PC on the cable gets an address from the main network. Reach this router again at the address the main router gave it.', 'IPv4 only.');
+  } else {
+    b.remove('wireless', 'rd_uplink'); b.remove('network', 'rdrelay'); b.remove('network', 'rdwwan'); member(wan, false); member(lanZone, false);
+    for (const [id, i] of ofType(s.configs.wireless, 'wifi-iface')) if (isOn(i.rd_paused)) { b.set('wireless', id, { disabled: '0' }); b.unset('wireless', id, ['rd_paused']); }
+  }
+  if (m === 'router' || m === 'repeater') {
     b.unset('dhcp', 'lan', ['ignore']);
     b.unset('network', 'lan', ['gateway', 'dns']);
     if (s.configs.dhcp?.lan?.rd_ra !== undefined) { b.set('dhcp', 'lan', { ra: String(s.configs.dhcp.lan.rd_ra), dhcpv6: String(s.configs.dhcp.lan.rd_dhcpv6 ?? 'server') }); if (s.configs.dhcp.lan.dhcpv4 === 'disabled') b.set('dhcp', 'lan', { dhcpv4: 'server' }); b.unset('dhcp', 'lan', ['rd_ra', 'rd_dhcpv6']); }
-    warnings.push('Unplug its LAN ports from your main network BEFORE applying. In this mode it hands out addresses, and two routers doing that disrupts your home network.');
+    if (m === 'router') warnings.push('Unplug its LAN ports from your main network BEFORE applying. In this mode it hands out addresses, and two routers doing that disrupts your home network.');
+  } else if (m === 'extender') {
+    b.unset('network', 'lan', ['gateway', 'dns']);
+    stopDhcp();
   } else {
     if (gateway) {
       if (!isIPv4(gateway) || !sameNet(gateway, address) || gateway === address) throw new ChangeError('The main router\'s address must be on the same network as this router\'s new address, and different from it.');
       b.set('network', 'lan', { gateway, dns: [gateway] });
     } else warnings.push('Without the main router\'s address, this router itself has no internet for updates. Devices behind it still work.');
-    const d = s.configs.dhcp?.lan ?? {};
-    b.set('dhcp', 'lan', { ignore: '1', ...(d.ra && d.ra !== 'disabled' ? { rd_ra: String(d.ra), rd_dhcpv6: String(d.dhcpv6 ?? 'disabled') } : {}), ...(d.ra ? { ra: 'disabled' } : {}), ...(d.dhcpv6 ? { dhcpv6: 'disabled' } : {}), ...(d.dhcpv4 ? { dhcpv4: 'disabled' } : {}) });
+    stopDhcp();
     if (m === 'ap' && currentMode({ ...s, configs: { ...s.configs, dhcp: { lan: { ignore: '1' } } } }) === 'switch') warnings.push('Wi-Fi is off on this router. Turn it on in the Wi-Fi panel afterwards.');
     if (m === 'switch') for (const [id] of ofType(s.configs.wireless, 'wifi-device')) b.set('wireless', id, { disabled: '1' });
     warnings.push('After this, the router no longer gives your PC an address. Set a fixed one on the PC first, as the connection page explains.', 'Use only LAN ports. The WAN port is not part of this mode.', 'Make sure no other device uses the chosen address.');
   }
   if (moved && !sameNet(address, host)) warnings.push(`Your PC must be able to reach ${address} within the safety time, or the router undoes the change by itself.`);
-  return { title: `Switch to ${MODES[m as keyof typeof MODES].label.toLowerCase()} mode`, explain: MODES[m as keyof typeof MODES].explain, ops: b.ops, diff: b.diff, warnings, newAddress: moved ? address : undefined };
+  return { title: `Switch to ${MODES[m as keyof typeof MODES].label.toLowerCase()} mode`, explain: MODES[m as keyof typeof MODES].explain, ops: b.ops, diff: b.diff, warnings, newAddress: moved ? address : undefined, onAir, uplink: wireless };
 }
 
 const B64KEY = /^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$/;
@@ -187,6 +286,8 @@ export function parseWireGuard(text: string) {
   return { privateKey: i.privatekey!, addresses, dns, publicKey: peer.publickey!, presharedKey: peer.presharedkey, host: end[1]!.replace(/[[\]]/g, ''), port: end[2]!, allowed, mtu: /^\d{3,4}$/.test(i.mtu ?? '') ? i.mtu : undefined };
 }
 
+/** "Everything" as two halves. They win over the normal route without replacing it, so it is still there afterwards. */
+const halves = (a: string) => (a === '0.0.0.0/0' ? ['0.0.0.0/1', '128.0.0.0/1'] : a === '::/0' ? ['::/1', '8000::/1'] : [a]);
 function vpn(s: Snapshot, p: Params): Plan {
   const b = new Builder(s), wan = zone(s, 'wan');
   if (p.enabled === false) {
@@ -198,7 +299,7 @@ function vpn(s: Snapshot, p: Params): Plan {
   if (!wan) throw new ChangeError('This router has no internet zone in its firewall.');
   const w = parseWireGuard(str(p, 'config', 5000));
   b.add('network', 'interface', 'rdvpn', { proto: 'wireguard', private_key: w.privateKey, addresses: w.addresses, ...(w.dns.length ? { dns: w.dns } : {}), ...(w.mtu ? { mtu: w.mtu } : {}) });
-  b.add('network', 'wireguard_rdvpn', 'rd_vpn_peer', { public_key: w.publicKey, endpoint_host: w.host, endpoint_port: w.port, allowed_ips: w.allowed, route_allowed_ips: '1', persistent_keepalive: '25', ...(w.presharedKey ? { preshared_key: w.presharedKey } : {}) });
+  b.add('network', 'wireguard_rdvpn', 'rd_vpn_peer', { public_key: w.publicKey, endpoint_host: w.host, endpoint_port: w.port, allowed_ips: w.allowed.flatMap(halves), route_allowed_ips: '1', persistent_keepalive: '25', ...(w.presharedKey ? { preshared_key: w.presharedKey } : {}) });
   const n = list(wan[1].network);
   if (!n.includes('rdvpn')) b.set('firewall', wan[0], { network: [...n, 'rdvpn'] });
   const all = w.allowed.some((a) => a.endsWith('/0'));
@@ -226,7 +327,7 @@ function upnpOff(s: Snapshot): Plan {
 }
 
 export function planChange(kind: string, p: Params, s: Snapshot, host: string): Plan {
-  const plan = kind === 'dns-filter' ? dnsFilter(s, p) : kind === 'wifi' ? wifi(s, p) : kind === 'guest' ? guest(s, p) : kind === 'mode' ? mode(s, p, host)
+  const plan = kind === 'filters' ? filters(s, p) : kind === 'shield' ? shield(s, p) : kind === 'block-sites' ? blockSites(s, p) : kind === 'dns-filter' ? dnsFilter(s, p) : kind === 'wifi' ? wifi(s, p) : kind === 'guest' ? guest(s, p) : kind === 'mode' ? mode(s, p, host)
     : kind === 'vpn' ? vpn(s, p) : kind === 'close-wan' ? closeWan(s) : kind === 'disable-rule' ? disableRule(s, p) : kind === 'upnp-off' ? upnpOff(s) : undefined;
   if (!plan) throw new ChangeError('Unknown change.');
   if (plan.ops.length === 0) throw new ChangeError('The router already has these settings. Nothing to change.');
@@ -258,7 +359,8 @@ export function reviewRouter(s: Snapshot): ReviewItem[] {
   if (ofType(s.configs.upnpd, 'upnpd').some(([, u]) => isOn(u.enabled))) out.push({ id: 'upnp', severity: 'warning', title: 'UPnP is on', evidence: 'upnpd.enabled is 1', advice: 'Devices can open ports without asking you.', fix: { kind: 'upnp-off', params: {}, label: 'Turn UPnP off' } });
   for (const [id, w] of ofType(s.configs.wireless, 'wifi-iface')) {
     const enc = String(w.encryption ?? 'none');
-    if (isOn(w.disabled) || isOn(s.configs.wireless?.[String(w.device)]?.disabled) || /^(psk2|sae|psk-mixed\+ccmp)/.test(enc)) continue;
+    if (isOn(w.disabled) || isOn(s.configs.wireless?.[String(w.device)]?.disabled) || /^(psk2|sae|owe)/.test(enc) || w.mode === 'sta') continue;
+    if (enc === 'psk-mixed+ccmp') { out.push({ id: `wifi-${id}`, severity: 'warning', title: `Wi-Fi "${String(w.ssid ?? id)}" still accepts old WPA`, evidence: `encryption is ${enc}`, advice: 'Switch to WPA2 or newer once no old device needs it.' }); continue; }
     out.push({ id: `wifi-${id}`, severity: 'critical', title: `Wi-Fi "${String(w.ssid ?? id)}" is weakly protected`, evidence: `encryption is ${enc}`, advice: 'Set WPA2 or WPA3 in the Wi-Fi panel.' });
   }
   for (const [, d] of ofType(s.configs.dropbear, 'dropbear')) if (!s.emptyPassword && isOn(d.enable ?? '1') && String(d.PasswordAuth ?? 'on') !== 'off' && d.PasswordAuth !== '0') out.push({ id: 'ssh-password', severity: 'info', title: 'SSH accepts passwords', evidence: `PasswordAuth is ${String(d.PasswordAuth ?? 'on')}`, advice: 'Fine on a private network with a strong password. Keys are safer.' });

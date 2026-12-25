@@ -28,6 +28,7 @@ export const TOPICS: Topic[] = [
   { id: 'bandwidth', title: 'Bandwidth', intro: 'How much this PC downloads and uploads.', can: [
     ['The chart', 'Point at it to read exact values.'], ['Show as table', 'Lists the latest values as numbers.']], tip: 'Only this PC is measured. Other devices\' traffic does not pass through it.' },
   { id: 'security', title: 'Security', intro: 'Checks what can be seen from this PC and explains each result.', can: [
+    ['Start check', 'Looks for risky services on your devices, such as Telnet or remote control.'],
     ['Critical', 'Fix this soon.'], ['Warning', 'Worth fixing.'], ['Advice', 'Fine for now, could be better.'], ['Good', 'Checked and in order.']], tip: 'Run a network scan first to include the UPnP check.' },
   { id: 'diagnostics', title: 'Diagnostics', intro: 'Tests you run yourself when something does not work.', can: [
     ['Ping', 'Is it reachable, and how fast?'], ['DNS lookup', 'Can its name be found?'], ['Trace route', 'Which stops does the traffic pass, and where does it end? Can take a minute.']],
@@ -43,6 +44,12 @@ export const TOPICS: Topic[] = [
     ['Inspect without login', 'Asks the router who it is. Takes about 5 seconds, needs no password and changes nothing. The answer appears in a box below the button.'],
     ['Forget pairing', 'Use after you reset or reinstall a router that RouterDeck was connected to.'],
     ['Check OpenWrt release', 'Looks up whether a newer OpenWrt version exists.']] },
+  { id: 'install', title: 'Install firmware', intro: 'Replaces the firmware of the Netgear R8000, without logging in to it.', can: [
+    ['Prepare files', 'Downloads OpenWrt, Netgear\'s own firmware for the way back, and the tool. Every file is checked. Nothing is sent to the router.'],
+    ['Checks', 'All must be ticked before the Install button works.'],
+    ['Npcap', 'A free network driver the tool needs. You install it once from npcap.com.'],
+    ['Install OpenWrt', 'Erases the Netgear settings. Takes about ten minutes.'],
+    ['Netgear\'s own firmware', 'Goes back to the original, also when the router no longer starts properly.']], tip: 'Never switch the router off while it is writing.' },
   { id: 'controls', title: 'Router controls', intro: 'Manage a spare router that runs OpenWrt. Nothing here works on original firmware.', can: [
     ['Connect', 'Signs in with the router\'s password, which is never saved. A new OpenWrt has none.'],
     ['Review change', 'Shows exactly what will change. Nothing is sent yet.'],
@@ -50,8 +57,12 @@ export const TOPICS: Topic[] = [
     ['Keep change', 'Makes it permanent. Test first, then press it.'],
     ['Let it undo', 'Or do nothing. The router restores its old settings when the countdown ends.'],
     ['Firewall review', 'Finds openings to the internet and offers a fix.'],
-    ['Ad and tracker blocking', 'Covers every device that uses this router for DNS.'],
-    ['Operating mode', 'Router: its own network. Access point: extends your network by cable. Switch: the same without Wi-Fi.'],
+    ['Wi-Fi security', 'WPA2 only works with nearly everything. WPA2 and WPA3 together lets each device use its best. WPA3 only is strongest, but not every radio can do it. RouterDeck checks that the network is really on air.'],
+    ['Create one', 'Makes a password: words, letters and numbers, symbols, or the longest possible.'],
+    ['Filtering', 'Switches for ads, trackers, malware, adult sites, gambling, social networks and more. Covers every device on this router.'],
+    ['Block my own sites, Always allow', 'Your own exceptions in both directions.'],
+    ['Malicious address shield', 'Blocks known attackers and malware servers. Not a virus scanner.'],
+    ['Mode', 'Router: its own network. Repeater: joins a Wi-Fi and shares it as its own network. Extender: joins a Wi-Fi and passes the same network on. Access point: extends by cable. Switch: the same without Wi-Fi.'],
     ['Guest Wi-Fi', 'Separate Wi-Fi for visitors, with internet only.'],
     ['WireGuard VPN', 'Paste the file from your VPN provider.']], tip: 'Lost contact after a change? Wait two minutes before doing anything. The router fixes itself.' },
   { id: 'backups', title: 'Backups', intro: 'Copies of router settings, so you can go back.', can: [
@@ -67,6 +78,10 @@ export const TOPICS: Topic[] = [
 ];
 
 export const GUIDES: Guide[] = [
+  { id: 'openwrt', title: 'Put OpenWrt on my R8000', when: 'About 30 minutes, no Netgear login needed', page: 'install', pageLabel: 'Open Install firmware', steps: [
+    'Connect the router by cable and Inspect it on the Routers page.', 'Open Install firmware and press Prepare files.', 'Install Npcap from npcap.com if that check is not ticked.', 'Type the confirmation, press Install and approve the Windows prompt.', 'Switch the router off, press Enter in the separate window, and switch it on when it says it is waiting.', 'Wait until it says Finished, then 5 more minutes.', 'Press Continue and connect with an empty password.', 'Set a router password under Protection first, then your Wi-Fi.'] },
+  { id: 'repeater', title: 'Use the router as a repeater', when: 'Needs a router with OpenWrt', page: 'controls', pageLabel: 'Open Router controls', steps: [
+    'Keep the PC on the cable. Open Router controls, then Mode, and choose Repeater.', 'Choose a radio and press Look for networks.', 'Choose your home Wi-Fi and enter its password.', 'Review and apply. Wait until it says it joined and got an address, then keep it.', 'Set up Wi-Fi on another radio in the Wi-Fi tab, with a new name.', 'Place the router halfway between your main router and the weak spot.'] },
   { id: 'slow', title: 'My internet feels slow', when: 'Find the cause in two minutes', page: 'internet', pageLabel: 'Open Internet', steps: [
     'Open Internet and compare the two charts.', 'Router delay is bad too: the problem is Wi-Fi. Move closer, then check the channel advice under Wi-Fi.', 'Only Internet delay is bad: the problem is probably your provider. Look at 24 hours to see when it happens.', 'Both look fine: open Bandwidth. This PC may be busy downloading.', 'Download the shareable report under Settings if you want to show it to someone.'] },
   { id: 'intruder', title: 'Who is on my network?', when: 'Recognise every device', page: 'devices', pageLabel: 'Open Devices', steps: [
@@ -74,7 +89,7 @@ export const GUIDES: Guide[] = [
   { id: 'plug', title: 'Connect my first spare router', when: 'About ten minutes', page: 'connect', pageLabel: 'Open Connect a router', steps: [
     'Follow the steps on Connect a router from top to bottom.', 'Copy the address it finds.', 'Open Routers, find the right card, enter the address and the version from the label.', 'Tick "This is a spare router" and press Save.', 'Press Inspect without login and wait 5 seconds for the result box.'] },
   { id: 'firmware', title: 'Decide on new firmware', when: 'Before you replace anything', page: 'fleet', pageLabel: 'Open Routers', steps: [
-    'Inspect the router and check that it matches the card.', 'Read Firmware, Wi-Fi and Recovery on the card. Wi-Fi does not work on every router with new firmware.', 'Export the current settings on the router\'s page and store them under Backups.', 'Make sure you know the recovery method and have the original firmware file.', 'RouterDeck does not install firmware. A wrong file can make a router unusable, so take this step only with instructions for your exact version.'] },
+    'Inspect the router and check that it matches the card.', 'Read Firmware, Wi-Fi and Recovery on the card. Wi-Fi does not work on every router with new firmware.', 'Export the current settings on the router\'s page and store them under Backups.', 'For the R8000, Install firmware handles the files, the checks and the way back.', 'For other routers, take this step only with instructions for your exact version. A wrong file can make a router unusable.'] },
   { id: 'change', title: 'Make my first safe change', when: 'Needs a router with OpenWrt', page: 'controls', pageLabel: 'Open Router controls', steps: [
     'Open Router controls, choose the router and connect.', 'Pick something small, such as ad blocking, and press Review change.', 'Read what will change, then press Apply change.', 'Test within 90 seconds. Does a website still open?', 'Press Keep change if it works. If not, do nothing and it goes back by itself.', 'Repeat it once without pressing Keep, to see the safety net work.'] },
   { id: 'ap', title: 'Use a spare router to extend my network', when: 'Needs a router with OpenWrt and a cable to the main router', page: 'controls', pageLabel: 'Open Router controls', steps: [
@@ -82,6 +97,8 @@ export const GUIDES: Guide[] = [
 ];
 
 export const PROBLEMS: [string, string][] = [
+  ['A website stopped working after I turned on filters', 'Add it under Always allow, or turn off "Ads, stricter".'],
+  ['"On, but not on air"', 'The radio refused the settings. Choose WPA2 only and check the country code.'],
   ['Inspect finds nothing', 'Check that the cable is in a numbered LAN port and that the address matches the one on Connect a router. The router needs about two minutes after switching on.'],
   ['"Is a gateway for this PC"', 'Tick "This is a spare router" on its card, save, and try again.'],
   ['"Belongs to a protected router"', 'That address is your main router. RouterDeck leaves it alone on purpose.'],

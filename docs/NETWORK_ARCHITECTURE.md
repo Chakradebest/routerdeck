@@ -33,5 +33,6 @@ flowchart LR
 |---|---|
 | Router, access point, switch | Built, tested on a virtual OpenWrt router |
 | Guest network | Built and tested the same way. Guests are kept from the spare router's own network, but not from a main network upstream of it |
-| Repeater, wireless bridge | Not built. Depends on each radio driver |
+| Repeater | Built and tested the same way, joining a simulated Wi-Fi. Own network behind the joined one |
+| Extender | Built and tested the same way. Experimental: uses relayd, IPv4 only, slower |
 | Mesh | Not planned with these radios |

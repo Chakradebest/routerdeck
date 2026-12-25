@@ -16,7 +16,7 @@ if (!existsSync(tokenFile)) writeFileSync(tokenFile, randomBytes(32).toString('b
 const token = readFileSync(tokenFile, 'utf8').trim();
 
 const store = new Store(join(dataDir, 'routerdeck.sqlite'));
-const engine = new Engine(store);
+const engine = new Engine(store, dataDir);
 const shutdown = () => { engine.stop(); server.close(); store.db.close(); process.exit(0); };
 const server = createApp({ store, engine, token, port, webRoot: join(root, 'dist'), onShutdown: shutdown });
 server.on('error', (e: NodeJS.ErrnoException) => {

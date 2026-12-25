@@ -22,12 +22,16 @@
 - The session token travels in the launch address and is visible to programs running as you.
 - The first connection to a router trusts the certificate it sees. Make it over a direct cable.
 - Automatic router backups contain passwords and keys, like any router backup.
+- The device check only tries to connect to 11 known services. It is not a virus or vulnerability scan.
+- The address shield and malware lists reduce risk but do not replace antivirus software.
+- Firmware installation runs one small script with administrator rights, after you type a confirmation and approve the Windows prompt.
 - The app does not detect intrusions. It announces new devices and outages.
 
 ## Outgoing connections
 
 - Ping to `1.1.1.1` every 10 seconds.
 - DNS lookups through your configured resolver every 10 minutes: `example.com`, four ad hosts and one random name.
+- `sysupgrade.openwrt.org`, `downloads.netgear.com` and `github.com`, only when you press **Prepare files**. The build request names the router model and add-ons, nothing about you.
 - `downloads.openwrt.org`, only when you press **Check OpenWrt release**.
 
 Nothing about your network is sent anywhere.

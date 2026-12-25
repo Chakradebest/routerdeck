@@ -73,6 +73,10 @@ export function createApp({ store, engine, token, port, webRoot, onShutdown }: A
       if (b.kind === 'trace') return send({ output: await collect.traceroute(host) });
       throw new HttpError(400, 'Unknown test.');
     }
+    if (route === 'POST /api/security/scan') { await engine.checkDoors(); return send({ ok: true }); }
+    if (route === 'POST /api/firmware/prepare') { await engine.firmware.prepare(); return send({ ok: true }); }
+    if (route === 'POST /api/firmware/flash') { const b = await jsonBody(req); if (b.kind !== 'openwrt' && b.kind !== 'stock') throw new HttpError(400, 'Unknown firmware.'); await engine.flash(b.kind, text(b.confirm, 40)); return send({ ok: true }); }
+    if (route === 'POST /api/firmware/finish') { engine.finishFlash(); return send({ ok: true }); }
     if (route === 'POST /api/change/apply') { await engine.managed.apply(text((await jsonBody(req)).planId, 40)); return send({ ok: true }); }
     if (route === 'POST /api/change/keep') { await engine.managed.keep(); return send({ ok: true }); }
     if (route === 'POST /api/change/undo') { engine.managed.undo(); return send({ ok: true }); }
@@ -83,7 +87,7 @@ export function createApp({ store, engine, token, port, webRoot, onShutdown }: A
     }
     m = /^\/api\/devices\/([0-9a-f:]{17})\/protect$/.exec(url.pathname);
     if (m && req.method === 'POST') { engine.protect(m[1]!); return send({ ok: true }); }
-    m = /^\/api\/fleet\/(\w+)(\/inspect|\/backup|\/connect|\/disconnect|\/forget|\/plan)?$/.exec(url.pathname);
+    m = /^\/api\/fleet\/(\w+)(\/inspect|\/backup|\/connect|\/disconnect|\/forget|\/plan|\/password|\/survey|\/allowed|\/reload)?$/.exec(url.pathname);
     if (m && modelById(m[1]!)) {
       const id = m[1]!;
       if (req.method === 'PUT' && !m[2]) {
@@ -100,6 +104,11 @@ export function createApp({ store, engine, token, port, webRoot, onShutdown }: A
       }
       if (req.method === 'POST' && m[2] === '/disconnect') { await engine.managed.disconnect(id); return send({ ok: true }); }
       if (req.method === 'POST' && m[2] === '/forget') { await engine.managed.disconnect(id); store.pair(id); store.audit('Forgot a pairing', id); return send({ ok: true }); }
+      if (req.method === 'POST' && m[2] === '/password') { const b = await jsonBody(req); await engine.managed.setPassword(id, typeof b.password === 'string' ? b.password : ''); return send({ ok: true }); }
+      if (req.method === 'POST' && m[2] === '/survey') return send(await engine.managed.scanWifi(id, text((await jsonBody(req)).radio, 40)));
+      if (req.method === 'POST' && m[2] === '/reload') { engine.managed.reloadFilters(id); return send({ ok: true }); }
+      if (req.method === 'GET' && m[2] === '/allowed') return send(await engine.managed.allowed(id));
+      if (req.method === 'PUT' && m[2] === '/allowed') { await engine.managed.setAllowed(id, text((await jsonBody(req)).sites, 5000)); return send({ ok: true }); }
       if (req.method === 'POST' && m[2] === '/plan') { const b = await jsonBody(req); return send(await engine.managed.plan(id, text(b.kind, 40), (b.params ?? {}) as Record<string, unknown>)); }
       if (req.method === 'POST' && m[2] === '/inspect') return send(await engine.inspectFleet(id));
       if (req.method === 'POST' && m[2] === '/backup') {

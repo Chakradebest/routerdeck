@@ -18,6 +18,13 @@ Base address `http://127.0.0.1:47800/api`. For the dashboard's own use. All call
 | POST `/fleet/:id/connect` | `{ password, allowHttp }`. OpenWrt only |
 | POST `/fleet/:id/disconnect`, `/forget` | End the session, or also forget the pairing |
 | POST `/fleet/:id/plan` | `{ kind, params }`. Returns a preview, sends nothing |
+| POST `/fleet/:id/password` | `{ password }`. Takes effect at once |
+| POST `/fleet/:id/survey` | `{ radio }`. Lists Wi-Fi networks in range |
+| GET, PUT `/fleet/:id/allowed`, POST `/reload` | Always-allowed sites, reload the lists |
+| POST `/security/scan` | Check devices for open services |
+| POST `/firmware/prepare` | Download and verify files |
+| POST `/firmware/flash` | `{ kind: "openwrt" \| "stock", confirm: "INSTALL R8000" }`. **Writes firmware** |
+| POST `/firmware/finish` | Point the app at the freshly installed router |
 | POST `/change/apply` | `{ planId }`. Starts the 90 second timer |
 | POST `/change/keep`, `/change/undo` | Decide on the pending change |
 | POST `/fleet/:id/backup?name&firmware&note` | Store a file, 4 MB at most |
@@ -27,4 +34,4 @@ Base address `http://127.0.0.1:47800/api`. For the dashboard's own use. All call
 
 Fleet ids: `r8000`, `ea6900`, `e2500`, `e900`, `pixlink`, `other`.
 
-Change kinds: `dns-filter`, `wifi`, `guest`, `mode`, `vpn`, `close-wan`, `disable-rule`, `upnp-off`. Only `/change/apply` changes a router.
+Change kinds: `dns-filter`, `filters`, `block-sites`, `shield`, `wifi`, `guest`, `mode`, `vpn`, `close-wan`, `disable-rule`, `upnp-off`. Only `/change/apply`, `/password`, `/allowed` and `/firmware/flash` change a router.
