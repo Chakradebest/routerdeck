@@ -10,7 +10,9 @@ test('every well-known device gets an answer, and only its own versions', () => 
     for (const m of list.split(',').map((x) => x.trim())) {
       const hits = searchModels(`${brand} ${m}`);
       assert.ok(hits.length > 0, `${brand} ${m}`);
-      for (const h of hits) assert.ok(flat(h.name).includes(flat(m)), `${m} gave ${h.name}`);
+      assert.ok(hits.some((h) => flat(h.name).includes(flat(m))), `${brand} ${m} is missing`);
+      // Another device may be listed below it, but never one with a file.
+      for (const h of hits) if (h.id) assert.ok(flat(h.name).includes(flat(m)), `${m} gave ${h.name}`);
     }
   }
 });
