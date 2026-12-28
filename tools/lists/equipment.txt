@@ -1,0 +1,71 @@
+# brand | kind | how it is managed: web, app, both, controller, none, unsure | models
+TP-Link | router | web | Archer C6, Archer AX10, Archer AX20, Archer AX21, Archer AX23, Archer AX50, Archer AX55, Archer AX72, Archer AX73, Archer AXE75, Archer BE230, Archer BE550, Archer MR200, Omada ER605, Omada ER8411
+TP-Link | mesh | app | Deco M4, Deco X20, Deco X50
+TP-Link | extender | web | TL-WA850RE, TL-WA854RE, TL-WA855RE, TL-WA860RE, RE200, RE220, RE305, RE315, RE450, RE505X, RE550, RE605X, RE700X, RE705X
+TP-Link | ap | web | TL-WA701ND, TL-WA801ND, TL-WA901ND
+TP-Link | switch | none | TL-SG1005D, TL-SG1008D, TL-SG1016D, TL-SG1024D, TL-SG105, TL-SG108, TL-SG116
+TP-Link | switch | web | TL-SG2210P, TL-SG2218, TL-SG2428P, TL-SG3428, TL-SX3008F
+ASUS | router | web | RT-AC68U, RT-AX53U, RT-AX55, RT-AX58U, RT-AX68U, RT-AX82U, RT-AX86U, RT-AX88U, GT-AX6000, GT-AX11000
+ASUS | mesh | web | ZenWiFi XT8
+ASUS | extender | web | RP-N12, RP-N14, RP-AC51, RP-AC55, RP-AC68U, RP-AX56, RP-AX58
+ASUS | switch | unsure | GX-U1051, GX-U1081, XG-U2008, XG-U3008
+NETGEAR | router | web | R6080, R6700, R7000, R8000, RAX10, RAX20, RAX30, RAX40, RAX45, RAX50, RAX70, RAX80, RAX120
+NETGEAR | mesh | web | Orbi RBK50, Orbi RBK752, Orbi RBK852
+NETGEAR | extender | web | WN3000RP, WN3100RP, WN3500RP, EX2700, EX3700, EX3800, EX6120, EX6250, EX6400, EX7300, EAX12, EAX15, EAX20, EAX80
+NETGEAR | switch | none | GS105, GS108, GS116, GS308, GS316, GS324, GS305P, GS308P, GS108PP
+NETGEAR | switch | web | GS724T, GS728TP, GS752TP
+D-Link | router | web | DIR-615, DIR-819, DIR-825, DIR-842, DIR-867, DIR-878, DIR-X1560, DIR-X1860
+D-Link | mesh | web | COVR-1102
+D-Link | extender | web | DAP-1320, DAP-1325, DAP-1330, DAP-1610, DAP-1620, DAP-1635, DAP-1860, DAP-X1860
+D-Link | switch | none | DGS-1005A, DGS-1008A, DGS-1016A, DGS-1024D
+D-Link | switch | web | DGS-1100-05V2, DGS-1100-08V2, DGS-1210-10, DGS-1210-28, DGS-1210-52
+Linksys | router | web | E900, E1200, E2500, EA6350, EA7300, EA7500, MR7350, MR8300, X1000, AX5400 Micro Router
+Linksys | mesh | both | Velop MX4200, Velop MX5300, Velop Micro 6, AX3000 Micro Mesh
+Linksys | extender | web | RE6300, RE7000, RE7350, RE9000
+Linksys | switch | none | LGS105, LGS108, LGS116, LGS124
+Linksys | switch | web | LGS308, LGS310C, LGS318, LGS326
+Huawei | router | web | AX2, AX3, AX6
+Huawei | mesh | both | WiFi Mesh 3
+Huawei | extender | web | WS320, WS331c, WiFi Extender Plus, WiFi AX2 Extender
+Huawei | switch | web | S1730S-L8T-A, S1730S-L16T-A, S1730S-L24T-A, S1730S-L24P-A, S5735-L24T4S-A1
+ZTE | router | web | ZXHN H298A, H3600, H3640
+Xiaomi | router | web | Mi Router 4A, AX1800, AX3000, AX3200
+Xiaomi | extender | app | Mi Wi-Fi Range Extender Pro, Mi Wi-Fi Range Extender AC1200
+Tenda | router | web | F3, AC5, AC10, RX2 Pro, TX12, TX12 Pro, HG6
+Tenda | extender | web | A9, A15, A18, A21, A27
+Tenda | switch | none | S105, S108, S16, SG105, SG108, TEG1105P, TEG1118P
+MikroTik | router | web | hAP ac², hAP ax², hAP ax³, RB4011, RB5009
+MikroTik | switch | web | CSS106-5G-1S, CSS106-8G-2S+, CRS305-1G-4S+, CRS309-1G-8S+, CRS326-24G-2S+, CRS328-24P-4S+, CRS354-48G-4S+2Q+
+Ubiquiti | router | web | UniFi Express, Dream Router, Dream Machine, EdgeRouter X
+Ubiquiti | ap | controller | UniFi U6+, UniFi U7-Lite
+Ubiquiti | ap | web | LiteAP AC
+Ubiquiti | switch | controller | USW-Flex-Mini, USW-Lite-8-PoE, USW-Lite-16-PoE, USW-24, USW-24-PoE, USW-Pro-24, USW-Pro-48, USW-Enterprise-8-PoE, USW-Enterprise-24-PoE
+Zyxel | router | web | EX3301, EX5601, AX7501
+Zyxel | extender | web | WRE6505, WRE6606
+Zyxel | switch | none | GS-105B, GS-108B
+Zyxel | switch | web | GS1200-5, GS1200-8, GS1900-8, GS1900-24E, GS1920-24, GS1920-48
+Grandstream | router | web | GWN7062, GWN7062E, GWN7062ET
+Grandstream | ap | web | GWN7664, GWN7664E
+Grandstream | switch | none | GWN7700, GWN7701, GWN7702, GWN7703
+Grandstream | switch | web | GWN7811, GWN7812, GWN7813
+Mercusys | router | web | AC12G, MR30G, MR70X
+Mercusys | extender | web | MW300RE, ME10, ME20, ME30, ME50G
+Mercusys | switch | none | MS105, MS108, MS105G, MS108G, MS110P
+Synology | router | web | RT2600ac, RT6600ax
+Amazon | mesh | app | eero 6, eero 6+, eero Pro 6E, eero 7
+Google | mesh | app | Nest WiFi, Nest WiFi Pro
+AVM | router | web | FRITZ!Box 7530, FRITZ!Box 7590, FRITZ!Box 4060
+DrayTek | router | web | Vigor 2765, Vigor 2865, Vigor 2927
+Arris | router | web | SURFboard SBG10, SURFboard SBG8300, SURFboard G34
+Nexxt | router | web | Bolt AC1200, Bolt AX1800
+Cisco | switch | none | CBS110-5T-D, CBS110-8T-D, CBS110-16T
+Cisco | switch | web | CBS220-8T-E-2G, CBS220-24T-4G, CBS250-8T-D, CBS250-24T-4G, CBS350-24T-4G, Catalyst 9200, Catalyst 9300
+TRENDnet | switch | none | TEG-S5, TEG-S8, TEG-S16D, TEG-S24D, TPE-TG50g, TPE-TG82g
+HPE Aruba | switch | web | Instant On 1830 8G, Instant On 1830 24G, Instant On 1930 8G, Instant On 1930 24G, 2530-24G, 2930F-24G
+Ruijie Reyee | switch | none | RG-ES05G, RG-ES08G, RG-ES108GD
+Ruijie Reyee | switch | web | RG-ES118GS-P, RG-ES126GS-P, RG-NBS3100-8GT2SFP-P
+Dahua | switch | none | DH-PFS3005-5ET-L, DH-PFS3008-8ET-L, DH-PFS3010-8ET-96, DH-PFS3110-8ET-96
+Hikvision | switch | none | DS-3E0105P-E, DS-3E0108P-E, DS-3E0510P-E
+Hikvision | switch | web | DS-3E1510P-EI
+Allied Telesis | switch | web | AT-GS950/8, AT-GS950/16, AT-GS950/24
+Netis | switch | none | ST3105S, ST3108S, ST3116S

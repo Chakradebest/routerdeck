@@ -12,7 +12,7 @@ import { applyTheme } from './themes.ts';
 import { Segments } from './ui.tsx';
 import './styles.css';
 
-const NAV = [['home', 'Home', House], ['routers', 'My routers', Router], ['network', 'My network', Network], ['help', 'Help', CircleQuestionMark]] as const;
+const NAV = [['home', 'Home', House], ['routers', 'My equipment', Router], ['network', 'My network', Network], ['help', 'Help', CircleQuestionMark]] as const;
 const systemDark = matchMedia('(prefers-color-scheme: dark)'), mac = (window as { desktop?: { platform: string } }).desktop?.platform === 'darwin';
 
 function App() {

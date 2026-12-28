@@ -6,7 +6,7 @@ RouterDeck's own code is under the [MIT licence](LICENSE). These parts belong to
 
 | What | Where | Licence |
 |---|---|---|
-| Router list from the [OpenWrt Table of Hardware](https://openwrt.org/toh/start), shortened | `server/data/catalog.json` | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
+| Router list from the [OpenWrt Table of Hardware](https://openwrt.org/toh/start), shortened | `server/data/catalog.json`, and the OpenWrt versions in `server/data/equipment.json` | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 | Compatibility facts from [FreshTomato](https://wiki.freshtomato.org/doku.php/hardware_compatibility) | `server/data/catalog.json` | Terms of the FreshTomato wiki |
 | [EFF short word list](https://www.eff.org/dice), shortened | `web/src/words.ts` | [CC BY 3.0 US](https://creativecommons.org/licenses/by/3.0/us/) |
 

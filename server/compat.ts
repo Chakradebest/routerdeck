@@ -17,7 +17,7 @@ const e2500Broadcom: Verdict = {
 
 export const MODELS: Model[] = [
   {
-    id: 'r8000', name: 'Netgear Nighthawk X6 R8000', match: /R8000(?!P)/i, labelHint: 'Underside label. Make sure it says R8000 and not R8000P, which is different hardware.',
+    id: 'r8000', name: 'Netgear Nighthawk X6 R8000', match: /\bR8000(?!P)\b/i, labelHint: 'Underside label. Make sure it says R8000 and not R8000P, which is different hardware.',
     unknown: 'Confirm R8000 or R8000P from the label.',
     revisions: {
       R8000: { status: 'supported', firmware: `OpenWrt ${OPENWRT_REVIEWED} (bcm53xx, netgear_r8000)`, summary: 'Best first candidate: current stable image and a documented Ethernet recovery tool.', wifi: 'brcmfmac driver for the BCM43602 radios. Reports of 5 GHz problems exist for older releases.', recovery: 'nmrpflash over Ethernet, or CFE TFTP with a serial adapter.', sources: [TOH, `${DL}bcm53xx/generic/`, 'https://github.com/jclehner/nmrpflash', FT] },
@@ -25,7 +25,7 @@ export const MODELS: Model[] = [
     },
   },
   {
-    id: 'ea6900', name: 'Linksys EA6900', match: /EA6900/i, labelHint: 'Underside label, next to the model number: V1.0, V1.1 or V2.',
+    id: 'ea6900', name: 'Linksys EA6900', match: /\bEA6900\b/i, labelHint: 'Underside label, next to the model number: V1.0, V1.1 or V2.',
     unknown: 'v1.x is Broadcom and v2 is MediaTek. Firmware for one will not run on the other.',
     revisions: {
       'v1.0': { status: 'experimental', firmware: 'FreshTomato ARM', summary: 'OpenWrt support was merged on 3 Dec 2026, exists only in snapshots, and is untested on the stock Linksys bootloader.', wifi: 'Not supported by OpenWrt. FreshTomato supports it.', recovery: 'Stock bootloader keeps two firmware slots, but has a 32 KB NVRAM bug that must be handled before flashing.', sources: ['https://github.com/openwrt/openwrt/commit/5d7eac1ff646008b48272444ec7ba2ff53d7e681', 'https://www.dd-wrt.com/wiki/index.php/Linksys_EA6900', FT] },
@@ -34,7 +34,7 @@ export const MODELS: Model[] = [
     },
   },
   {
-    id: 'e2500', name: 'Cisco Linksys E2500', match: /E2500|E5400/i, labelHint: 'Underside label, next to the model number: V1, V2, V2.1, V3 or V4.',
+    id: 'e2500', name: 'Cisco Linksys E2500', match: /\b(E2500|E5400)\b/i, labelHint: 'Underside label, next to the model number: V1, V2, V2.1, V3 or V4.',
     unknown: 'v1 to v3 are Broadcom and v4 is MediaTek. This decides everything.',
     revisions: {
       v1: e2500Broadcom, v2: e2500Broadcom, 'v2.1': e2500Broadcom, v3: { ...e2500Broadcom, summary: `${e2500Broadcom.summary} v3 has 16 MB flash, twice that of v1 and v2.` },
@@ -42,7 +42,7 @@ export const MODELS: Model[] = [
     },
   },
   {
-    id: 'e900', name: 'Cisco Linksys E900', match: /E900/i, labelHint: 'Underside label. No number after "E900" normally means v1.',
+    id: 'e900', name: 'Cisco Linksys E900', match: /\bE900\b/i, labelHint: 'Underside label. No number after "E900" normally means v1.',
     unknown: 'Only v1 has documented third-party support.',
     revisions: {
       v1: { status: 'eol', firmware: 'FreshTomato MIPS', summary: 'OpenWrt ended at 22.03.7. With 8 MB flash and 32 MB RAM it is the most limited router here.', wifi: 'Not supported by OpenWrt. FreshTomato supports it.', recovery: 'OpenWrt lists the recovery method as unknown.', sources: [TOH, FT] },

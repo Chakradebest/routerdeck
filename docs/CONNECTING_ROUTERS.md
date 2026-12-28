@@ -1,6 +1,6 @@
 # Connecting a spare router
 
-The routers do not need internet. A cable to this PC is enough. The app does all of this under **My routers > Add a router**. This page explains what happens.
+The routers do not need internet. A cable to this PC is enough. The app does all of this under **My equipment > Find a router by cable**. This page explains what happens.
 
 1. **Keep Wi-Fi as the PC's internet.** Windows prefers a cable even when the router behind it has no internet. Run once in PowerShell as administrator:
    ```powershell
@@ -10,7 +10,7 @@ The routers do not need internet. A cable to this PC is enough. The app does all
 2. **Check the power adapter** against the router's label.
 3. **Cable from the PC to a numbered LAN port**, not the Internet or WAN port. Power on and wait two minutes.
 4. **Open `http://192.168.1.1`** or the address the app shows. If the old password is unknown, hold Reset for about 10 seconds. That erases its settings.
-5. **In RouterDeck, open Routers:** enter the address, tick "This is a spare router", save, then Inspect.
+5. **In RouterDeck, open My equipment:** tick "This is a spare router", save, then Inspect.
 
 ## Rules
 

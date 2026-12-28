@@ -1,11 +1,12 @@
-RouterDeck is now a real app for Windows, Mac and Linux, and much simpler.
+Repeaters, mesh systems, access points and switches are now part of RouterDeck.
 
-- **Four places:** Home, My routers, My network and Help. Home always shows one next step.
-- **Add any router:** the app finds it on the cable, or look it up among 3,186 models.
-- **Simple and Pro:** choose how much you see.
-- **12 themes and 8 icons.**
-- **Stay signed in** to your routers, if you want.
-- Your data from earlier versions is taken over.
+- **331 devices checked by name**, from TP-Link, ASUS, NETGEAR, D-Link, Linksys, Huawei, Ubiquiti, MikroTik, Cisco and others.
+- **Steps for each type:** repeat your Wi-Fi, set up a mesh, connect a switch, or open its settings.
+- **Recognises what you already have:** equipment on your network that shows its model name can be added with one press.
+- **Honest answers:** the app says whether OpenWrt supports your exact version, or whether you should keep the original firmware.
+- Your data from earlier versions stays.
+
+RouterDeck fully controls routers that run OpenWrt. For all other devices it explains the steps and opens the device's own page. These models were not tested one by one.
 
 **Downloads:** `windows-setup.exe` for Windows, `mac.dmg` for Mac, `.AppImage` or `.deb` for Linux. The first start shows a warning, because the app has no paid certificate. The README explains what to press.
 

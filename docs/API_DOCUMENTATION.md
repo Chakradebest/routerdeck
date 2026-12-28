@@ -13,7 +13,8 @@ Base address `http://127.0.0.1:<port>/api`, with a port chosen at each start. Fo
 | POST `/diagnose` | `{ kind: "ping" \| "dns" \| "trace", host }` |
 | PUT `/devices/:mac` | `{ label }` |
 | POST `/devices/:mac/protect` | Never inspect this device |
-| GET `/catalog?q=` | Look up routers |
+| GET `/catalog?q=&kind=` | Look up equipment. Kind: router, mesh, extender, ap or switch |
+| POST `/devices/:mac/notmine` | Stop suggesting this device |
 | POST `/discover` | Find and identify a router on the cable |
 | POST `/network/prefer-wifi` | Keep the internet on Wi-Fi. Windows asks for permission |
 | POST `/fleet`, DELETE `/fleet/:id` | Add `{ model }`, or remove from the list |

@@ -2,7 +2,7 @@
 
 # RouterDeck
 
-Set up, protect and understand your routers. A free, offline and open source desktop app for Windows, Mac and Linux.
+Set up, protect and understand your routers, repeaters and switches. A free, offline and open source desktop app for Windows, Mac and Linux.
 
 - **One next step at a time.** Plug a router in, and the app finds out what it is and guides you until it is done.
 - **For beginners and professionals.** Switch between Simple and Pro whenever you like.
@@ -12,10 +12,11 @@ Set up, protect and understand your routers. A free, offline and open source des
 
 | | |
 |---|---|
-| **Any router** | Looks up 3,186 models from 450 brands and tells you what each can do |
+| **Any equipment** | Knows 3,439 routers, mesh systems, repeaters, access points and switches from 459 brands, and tells you what each can do |
+| **Already on your network** | Recognises equipment by its network name and offers to add it |
 | **Netgear R8000** | Installs OpenWrt from the app, without a Netgear login, and can go back |
 | **Routers with OpenWrt** | Wi-Fi, WPA2 and WPA3, filtering, protection, guest network, VPN, and router, repeater, extender or access point mode |
-| **Other routers** | Step-by-step help for using them with their own firmware |
+| **Everything else** | Step-by-step help for your type of device, its own settings page and the maker's support page. RouterDeck does not control these devices itself |
 | **Your network** | Devices, speed, Wi-Fi around you, a safety checkup and tests |
 | **Your taste** | 12 themes, light and dark, 8 app icons |
 
@@ -35,7 +36,7 @@ The warnings appear because the app has no paid certificate.
 
 ## Good to know
 
-- Tested on real hardware: installing OpenWrt on one R8000, and extender mode with its own Wi-Fi. Everything else was tested on a virtual router. See the [testing report](docs/TESTING_REPORT.md).
+- Tested on real hardware: installing OpenWrt on one R8000, and extender mode with its own Wi-Fi. Router controls were otherwise tested on a virtual router. The models in the list were not tested one by one. See the [testing report](docs/TESTING_REPORT.md).
 - It is not a virus scanner.
 - Accounts and access from outside your home are planned for version 3.
 

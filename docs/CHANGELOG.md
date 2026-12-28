@@ -1,7 +1,13 @@
 # Changelog
 
-## Unreleased
+## 1.1.0, 28 December 2026
 
+- 331 devices from 29 brands, checked by name: routers, mesh systems, repeaters, access points and switches, each with steps for its type.
+- Search by type of device.
+- Equipment already on the network is recognised by name. It can be added or hidden.
+- Models that OpenWrt supports only in some versions now ask for the version first.
+- Equipment that works can be marked as done.
+- Fixed: the Linksys RE9000 was taken for an E900.
 - Open source under the MIT licence.
 
 ## 1.0.0, 25 December 2026

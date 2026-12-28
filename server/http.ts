@@ -80,7 +80,7 @@ export function createApp({ store, engine, token, port, webRoot, onShutdown, onP
       store.setSetting('prefs', next); onPrefs?.(next);
       return send(next);
     }
-    if (route === 'GET /api/catalog') return send(searchCatalog((url.searchParams.get('q') ?? '').slice(0, 80)));
+    if (route === 'GET /api/catalog') { const kind = url.searchParams.get('kind') ?? ''; return send(searchCatalog((url.searchParams.get('q') ?? '').slice(0, 80), 40, (['router', 'mesh', 'extender', 'ap', 'switch'] as const).find((k) => k === kind))); }
     if (route === 'POST /api/discover') return send(await engine.discover());
     if (route === 'POST /api/network/prefer-wifi') { await engine.preferWifi(); return send({ ok: true }); }
     if (route === 'POST /api/fleet') {
@@ -96,7 +96,9 @@ export function createApp({ store, engine, token, port, webRoot, onShutdown, onP
     if (route === 'POST /api/change/apply') { await engine.managed.apply(text((await jsonBody(req)).planId, 40)); return send({ ok: true }); }
     if (route === 'POST /api/change/keep') { await engine.managed.keep(); return send({ ok: true }); }
     if (route === 'POST /api/change/undo') { engine.managed.undo(); return send({ ok: true }); }
-    let m = /^\/api\/devices\/([0-9a-f:]{17})$/.exec(url.pathname);
+    let m = /^\/api\/devices\/([0-9a-f:]{17})\/notmine$/.exec(url.pathname);
+    if (m && req.method === 'POST') { engine.hideSuggestion(m[1]!); return send({ ok: true }); }
+    m = /^\/api\/devices\/([0-9a-f:]{17})$/.exec(url.pathname);
     if (m && req.method === 'PUT') {
       if (!store.labelDevice(m[1]!, text((await jsonBody(req)).label, 60))) throw new HttpError(404, 'Unknown device.');
       return send({ ok: true });
@@ -107,7 +109,7 @@ export function createApp({ store, engine, token, port, webRoot, onShutdown, onP
     if (m && store.fleet().some((f) => f.id === m![1])) {
       const id = m[1]!;
       if (req.method === 'PUT' && !m[2]) {
-        const b = await jsonBody(req), v = { revision: text(b.revision, 20), ip: text(b.ip, 15), notes: text(b.notes, 1000), spare: b.spare === true };
+        const b = await jsonBody(req), v = { revision: text(b.revision, 120), ip: text(b.ip, 15), notes: text(b.notes, 1000), spare: b.spare === true, ready: b.ready === true };
         const known = modelInfo(store.fleet().find((f) => f.id === id)!.model)!.revisions;
         if (v.revision && !known.includes(v.revision)) throw new HttpError(400, 'Unknown revision for this model.');
         if (v.ip && !isPrivateIPv4(v.ip)) throw new HttpError(400, 'Enter a private LAN address, for example 192.168.1.2.');

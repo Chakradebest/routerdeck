@@ -200,6 +200,18 @@ export class Engine {
     this.store.audit('Installed firmware', j.kind); this.firmware.job = undefined;
   }
 
+  /** Stops suggesting a device that the user does not want on the list. */
+  hideSuggestion(mac: string) { this.store.setSetting('notmine', [...new Set([...this.store.setting<string[]>('notmine', []), mac])].slice(-200)); }
+
+  /** Equipment that gives itself away by its network name, such as "RE305", and is not on the list yet. */
+  suggestions(): { ip: string; mac: string; model: string; name: string }[] {
+    const fleet = this.store.fleet(), hidden = this.store.setting<string[]>('notmine', []);
+    return this.devices().filter((d) => d.role === 'device' && !d.protected && d.name && !hidden.includes(d.mac)).flatMap((d) => {
+      const model = guessModel(d.name!);
+      return model && !fleet.some((f) => f.ip === d.ip || f.model === model) ? [{ ip: d.ip, mac: d.mac, model, name: modelInfo(model)!.name }] : [];
+    }).slice(0, 5);
+  }
+
   devices(): LanDevice[] {
     const prot = this.protectedMacs(), n = this.network;
     return this.store.devices().map((d): LanDevice => ({
@@ -226,7 +238,8 @@ export class Engine {
       bands: bands.map((b) => analyseBand(b, this.aps, this.wifi, own)), dns: this.dns, rate: this.rate, devices: this.devices(), upnpScanned: this.upnp !== undefined,
       findings: securityFindings({ wifi: this.wifi, aps: this.aps, network: this.network, dns: this.dns, upnpGateways: this.upnp }),
       stability: { gateway: summarise('Router', this.store.pings('gateway', since)), internet: summarise('Internet', this.store.pings('internet', since)) },
-      fleet: this.store.fleet().map((d) => { const m = modelInfo(d.model)!; return { ...d, managed: this.managed.view(d.id), verdict: m.verdict(d.revision), revisions: m.revisions, labelHint: m.labelHint, guided: m.guided }; }),
+      fleet: this.store.fleet().map((d) => { const m = modelInfo(d.model)!; return { ...d, managed: this.managed.view(d.id), verdict: m.verdict(d.revision), revisions: m.revisions, labelHint: m.labelHint, guided: m.guided, kind: m.kind, control: m.managed, brand: m.brand }; }),
+      suggestions: this.suggestions(),
       notices: this.store.notices(), backups: this.store.backups(), audit: this.store.audits(), protectedMacs: this.protectedMacs(), scanning: this.busy.has('scan'),
       ports: this.ports, internetVia: this.internetVia, onMain: this.onMain, pending: this.managed.pending, changes: this.store.changes(), options: Managed.options, milestones: this.store.milestones(), firmware: { ...this.firmware.state(), checks: this.firmwareChecks() },
       doors: { list: DOORS, running: this.doorScan, result: this.store.setting<ScanResult | undefined>('doors', undefined) },

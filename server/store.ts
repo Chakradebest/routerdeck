@@ -24,7 +24,7 @@ export class Store {
       CREATE TABLE IF NOT EXISTS audit(ts INTEGER, action TEXT, detail TEXT);`);
     this.db.exec('CREATE TABLE IF NOT EXISTS change(id INTEGER PRIMARY KEY, ts INTEGER, fleet_id TEXT, title TEXT, diff TEXT, outcome TEXT)');
     const cols = (this.db.prepare('PRAGMA table_info(fleet)').all() as { name: string }[]).map((c) => c.name);
-    for (const [c, type] of [['spare', 'INTEGER DEFAULT 0'], ['mac', 'TEXT'], ['fingerprint', 'TEXT']] as const) if (!cols.includes(c)) this.db.exec(`ALTER TABLE fleet ADD COLUMN ${c} ${type}`);
+    for (const [c, type] of [['spare', 'INTEGER DEFAULT 0'], ['ready', 'INTEGER DEFAULT 0'], ['mac', 'TEXT'], ['fingerprint', 'TEXT']] as const) if (!cols.includes(c)) this.db.exec(`ALTER TABLE fleet ADD COLUMN ${c} ${type}`);
     if (!cols.includes('model')) {
       // Earlier versions had one fixed entry per model, with the model as its id.
       this.db.exec("ALTER TABLE fleet ADD COLUMN model TEXT; UPDATE fleet SET model = id; DELETE FROM fleet WHERE id = 'other' AND ip = ''");
@@ -81,16 +81,16 @@ export class Store {
   readNotices() { this.db.exec('UPDATE notice SET read=1'); }
 
   fleet(): FleetDevice[] {
-    const rows = this.db.prepare('SELECT * FROM fleet').all() as { id: string; model: string; revision: string; ip: string; notes: string; detected: string | null; spare: number; mac: string | null; fingerprint: string | null }[];
+    const rows = this.db.prepare('SELECT * FROM fleet').all() as { id: string; model: string; revision: string; ip: string; notes: string; detected: string | null; spare: number; ready: number; mac: string | null; fingerprint: string | null }[];
     const order = (m: string) => { const i = MODELS.findIndex((x) => x.id === m); return i < 0 ? 99 : i; };
     return rows.sort((x, y) => order(x.model) - order(y.model)).flatMap((r) => {
       const info = modelInfo(r.model);
-      return info ? [{ id: r.id, model: r.model, name: info.name, revision: r.revision, ip: r.ip, notes: r.notes, spare: r.spare === 1, mac: r.mac ?? undefined, fingerprint: r.fingerprint ?? undefined, detected: r.detected ? JSON.parse(r.detected) as FleetDevice['detected'] : undefined }] : [];
+      return info ? [{ id: r.id, model: r.model, name: info.name, revision: r.revision, ip: r.ip, notes: r.notes, spare: r.spare === 1, ready: r.ready === 1, mac: r.mac ?? undefined, fingerprint: r.fingerprint ?? undefined, detected: r.detected ? JSON.parse(r.detected) as FleetDevice['detected'] : undefined }] : [];
     });
   }
   addFleet(model: string): string { const id = `r${randomBytes(5).toString('hex')}`; this.db.prepare("INSERT INTO fleet(id,model,revision,ip,notes) VALUES(?,?,'','','')").run(id, model); return id; }
   removeFleet(id: string) { this.db.prepare('DELETE FROM fleet WHERE id=?').run(id); }
-  updateFleet(id: string, v: { revision: string; ip: string; notes: string; spare: boolean }) { this.db.prepare('UPDATE fleet SET revision=?, ip=?, notes=?, spare=? WHERE id=?').run(v.revision, v.ip, v.notes, v.spare ? 1 : 0, id); }
+  updateFleet(id: string, v: { revision: string; ip: string; notes: string; spare: boolean; ready?: boolean }) { this.db.prepare('UPDATE fleet SET revision=?, ip=?, notes=?, spare=?, ready=? WHERE id=?').run(v.revision, v.ip, v.notes, v.spare ? 1 : 0, v.ready ? 1 : 0, id); }
   moveFleet(id: string, ip: string) { this.db.prepare('UPDATE fleet SET ip=? WHERE id=?').run(ip, id); }
   pair(id: string, mac?: string, fingerprint?: string) { this.db.prepare('UPDATE fleet SET mac=?, fingerprint=? WHERE id=?').run(mac ?? null, fingerprint ?? null, id); }
   recordChange(id: string, title: string, diff: unknown, outcome: string) { this.db.prepare('INSERT INTO change(ts,fleet_id,title,diff,outcome) VALUES(?,?,?,?,?)').run(Date.now(), id, title, JSON.stringify(diff), outcome); }
