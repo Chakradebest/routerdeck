@@ -13,6 +13,7 @@
     "test": "node --test \"test/*.test.ts\"",
     "icons": "node tools/icons.mjs",
     "catalog": "node tools/build-catalog.mjs",
+    "models": "node tools/build-models.mjs",
     "bundle": "node tools/fetch-bundle.mjs",
     "build": "tsc --noEmit && node tools/build-app.mjs",
     "dev": "npm run build && node --env-file-if-exists=.env.dev server/main.ts",

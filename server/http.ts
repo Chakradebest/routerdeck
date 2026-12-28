@@ -1,12 +1,14 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { extname, join, normalize, sep } from 'node:path';
 import type { Engine } from './engine.ts';
 import type { Store } from './store.ts';
 import { buildReport } from './report.ts';
 import { assertHost, isPrivateIPv4, SafetyError } from './safety.ts';
 import { modelInfo, searchCatalog } from './catalog.ts';
+import { imagesFor, saveImage, searchModels } from './images.ts';
 import { ChangeError } from './changes.ts';
 import { RouterError } from './openwrt.ts';
 import * as collect from './collect.ts';
@@ -81,6 +83,14 @@ export function createApp({ store, engine, token, port, webRoot, onShutdown, onP
       return send(next);
     }
     if (route === 'GET /api/catalog') return send(searchCatalog((url.searchParams.get('q') ?? '').slice(0, 80)));
+    if (route === 'GET /api/models') return send(searchModels((url.searchParams.get('q') ?? '').slice(0, 80)));
+    const model = /^\/api\/models\/([\w%.,+-]{2,120})$/.exec(url.pathname)?.[1];
+    if (model && req.method === 'GET') return send(await imagesFor(decodeURIComponent(model)));
+    if (model && req.method === 'POST') {
+      const path = await saveImage(decodeURIComponent(model), text((await jsonBody(req)).name, 200), join(homedir(), 'Downloads'));
+      store.audit('Downloaded and checked firmware', decodeURIComponent(model));
+      return send({ path });
+    }
     if (route === 'POST /api/discover') return send(await engine.discover());
     if (route === 'POST /api/network/prefer-wifi') { await engine.preferWifi(); return send({ ok: true }); }
     if (route === 'POST /api/fleet') {

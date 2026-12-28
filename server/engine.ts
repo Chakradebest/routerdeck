@@ -2,6 +2,7 @@ import * as collect from './collect.ts';
 import { analyseBand, ownNetworks } from './analysis/channels.ts';
 import { securityFindings } from './analysis/security.ts';
 import { summarise } from './analysis/stability.ts';
+import { modelCount } from './images.ts';
 import { catalogInfo, guessModel, modelInfo, OPENWRT_REVIEWED } from './catalog.ts';
 import { run } from './platform/exec.ts';
 import { system } from './platform/index.ts';
@@ -241,7 +242,7 @@ export class Engine {
       notices: this.store.notices(), backups: this.store.backups(), audit: this.store.audits(), protectedMacs: this.protectedMacs(), scanning: this.busy.has('scan'),
       ports: this.ports, internetVia: this.internetVia, onMain: this.onMain, pending: this.managed.pending, changes: this.store.changes(), options: Managed.options, milestones: this.store.milestones(), firmware: { ...this.firmware.state(), checks: this.firmwareChecks() },
       doors: { list: DOORS, running: this.doorScan, result: this.store.setting<ScanResult | undefined>('doors', undefined) },
-      system: system.name, catalog: catalogInfo, health: { startedAt: this.startedAt, memoryMb: Math.round(process.memoryUsage().rss / 1048576) },
+      system: system.name, catalog: { ...catalogInfo, files: modelCount }, health: { startedAt: this.startedAt, memoryMb: Math.round(process.memoryUsage().rss / 1048576) },
     };
   }
 }

@@ -4,6 +4,7 @@ import { api, when, type AppState } from './api.ts';
 import { guidesFor } from './guides.ts';
 import { currentStep, journey, runsOpenWrt, type Fleet } from './journey.ts';
 import { FilterPanel, ModePanel, ProtectPanel, VpnPanel, WifiPanel, PasswordField, type View } from './router-panels.tsx';
+import { FirmwareFinder } from './finder.tsx';
 import { InstallStep } from './install.tsx';
 import { Action, Card, Segments, Stat, Status, Steps, type PageProps } from './ui.tsx';
 
@@ -20,6 +21,7 @@ export function RoutersPage(p: PageProps) {
       <b>{x.name}</b><span className="muted">{step ? `Next: ${step.title.toLowerCase()}` : 'All set'}</span><span className="bar-line" role="img" aria-label={`${done} of ${steps.length} steps done`}><i style={{ width: `${(done / steps.length) * 100}%` }} /></span></button>; })}
       <button className="router add" onClick={() => p.go('routers/add')}><Plus size={26} aria-hidden /><b>Add a router</b><span className="muted">Any brand. The app finds out what it can do.</span></button></div>
     <Card title="Look up any router" sub={`${p.s.catalog.routers.toLocaleString()} models from ${p.s.catalog.brands} brands. Handy before you buy one.`} wide><Lookup onPick={async (m) => { const r = await api<{ id: string }>('/fleet', 'POST', { model: m }); await p.reload(); p.go(`routers/${r.id}`); }} /></Card>
+    <FirmwareFinder models={p.s.catalog.files} />
   </>;
 }
 
@@ -35,7 +37,7 @@ function Lookup({ onPick, start = '' }: { onPick: (model: string) => Promise<voi
 type Found = { found: true; ip: string; detected?: Fleet['detected']; openwrt: boolean; existing?: string; suggestion?: string } | { found: false; reason: 'cable' | 'address' | 'router' };
 export function AddRouter({ s, reload, go, target }: PageProps & { target?: Fleet }) {
   const [spare, setSpare] = useState(false), [found, setFound] = useState<Found>(), [pick, setPick] = useState(false);
-  const port = s.ports.find((p) => p.connected) ?? s.ports[0], cable = port?.connected ?? false, wrongWay = port !== undefined && port.metric < 200 && s.system === 'windows';
+  const port = s.ports.find((p) => p.connected) ?? s.ports[0], cable = port?.connected ?? false, wrongWay = port !== undefined && (s.system === 'windows' ? port.metric < 200 : s.system === 'linux' && port.connected && port.metric > 0 && port.metric < 1000);
   const save = async (model: string, f: Extract<Found, { found: true }>) => {
     const id = target?.id ?? f.existing ?? (await api<{ id: string }>('/fleet', 'POST', { model })).id, now = (await api<AppState>('/state')).fleet.find((x) => x.id === id)!;
     // An R8000 names itself exactly, so its version needs no label check.
