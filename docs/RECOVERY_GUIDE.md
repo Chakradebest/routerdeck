@@ -13,7 +13,7 @@ Do not flash a router until its row here is complete and you have the tools in h
 ## R8000: back to Netgear's firmware
 
 1. Open **Install firmware** and choose **Netgear's own firmware**.
-2. Type the confirmation, press Install and approve the Windows prompt.
+2. Type the confirmation, press Install and approve the Windows prompt, or type your password on Linux.
 3. Switch the router off, press Enter in the window, and switch it on when it says it is waiting.
 4. No response? Repeat while holding Reset for the first 10 seconds.
 

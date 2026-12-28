@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.0, 28 December 2026
+## 1.2.0, 28 December 2026
 
 - 331 devices from 29 brands, checked by name: routers, mesh systems, repeaters, access points and switches, each with steps for its type.
 - Search by type of device.
@@ -8,6 +8,12 @@
 - Models that OpenWrt supports only in some versions now ask for the version first.
 - Equipment that works can be marked as done.
 - Fixed: the Linksys RE9000 was taken for an E900.
+
+## 1.1.0, 28 December 2026
+
+- **Replace the firmware of an R8000 from Linux too.** No Npcap needed. OpenWrt and the installation tool come with the Linux installers.
+- **Get firmware for any router:** finds the exact OpenWrt file among 2,165 models and checks it, and says plainly when a router, extender or switch has none.
+- "Keep your internet on Wi-Fi" now works with one button on Linux.
 - Open source under the MIT licence.
 
 ## 1.0.0, 25 December 2026

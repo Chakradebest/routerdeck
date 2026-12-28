@@ -1,6 +1,6 @@
 {
   "name": "routerdeck",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "Set up, protect and understand your routers. Offline desktop app for Windows, Mac and Linux.",
   "license": "MIT",
@@ -13,6 +13,7 @@
     "test": "node --test \"test/*.test.ts\"",
     "icons": "node tools/icons.mjs",
     "catalog": "node tools/build-catalog.mjs && node tools/build-equipment.mjs",
+    "models": "node tools/build-models.mjs",
     "bundle": "node tools/fetch-bundle.mjs",
     "build": "tsc --noEmit && node tools/build-app.mjs",
     "dev": "npm run build && node --env-file-if-exists=.env.dev server/main.ts",

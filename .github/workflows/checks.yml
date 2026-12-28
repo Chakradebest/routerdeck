@@ -30,3 +30,6 @@ jobs:
         run: npm run smoke
       - if: runner.os == 'Linux'
         run: xvfb-run -a npx electron . --smoke --no-sandbox
+      # The real installation script and tool, against a pretend R8000 on a virtual cable.
+      - if: runner.os == 'Linux'
+        run: npm run bundle && bash test/flash-linux.sh bundle/nmrpflash

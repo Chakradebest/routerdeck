@@ -12,7 +12,7 @@ Set up, protect and understand your routers, repeaters and switches. A free, off
 
 | | |
 |---|---|
-| **Any equipment** | Knows 3,439 routers, mesh systems, repeaters, access points and switches from 459 brands, and tells you what each can do |
+| **Any equipment** | Knows 3,438 routers, mesh systems, repeaters, access points and switches from 459 brands, and tells you what each can do |
 | **Already on your network** | Recognises equipment by its network name and offers to add it |
 | **Netgear R8000** | Installs OpenWrt from the app, without a Netgear login, and can go back |
 | **Routers with OpenWrt** | Wi-Fi, WPA2 and WPA3, filtering, protection, guest network, VPN, and router, repeater, extender or access point mode |
@@ -32,7 +32,7 @@ Download the file for your computer from [Releases](https://github.com/Chakradeb
 
 The warnings appear because the app has no paid certificate.
 
-**Only when you replace the firmware of an R8000,** the app also downloads Netgear's own firmware as your way back, and asks you to install the free [Npcap](https://npcap.com) driver. Their licences do not allow anyone else to include them. This step works on Windows only.
+**Only when you replace the firmware of an R8000,** the app also downloads Netgear's own firmware as your way back, and on Windows asks you to install the free [Npcap](https://npcap.com) driver. Their licences do not allow anyone else to include them. This step works on Windows and Linux.
 
 ## Good to know
 

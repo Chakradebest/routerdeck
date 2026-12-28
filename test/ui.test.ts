@@ -71,6 +71,7 @@ test('only routers with their own page ask for a cable', () => {
 test('a version decides the advice, and similar names stay apart', () => {
   const m = modelInfo('eq:TP-Link|RE305')!;
   assert.deepEqual(m.revisions, ['v1', 'v3', OTHER_VERSION]);
+  assert.equal(modelInfo('eq:Ubiquiti|UniFi U6+')!.verdict('').status, 'supported');
   assert.deepEqual([m.verdict('').status, m.verdict('v1').status, m.verdict(OTHER_VERSION).status], ['unknown', 'supported', 'vendor-only']);
   assert.notEqual(searchCatalog('eero 6+')[0]!.model, searchCatalog('amazon eero 6')[0]!.model);
   assert.deepEqual(['RE305', 'RE220', 'Archer C6'].map(guessModel), ['eq:TP-Link|RE305', 'eq:TP-Link|RE220', 'eq:TP-Link|Archer C6']);

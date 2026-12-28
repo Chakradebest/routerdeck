@@ -28,7 +28,7 @@ The interface runs in a sandbox without access to files or programs. It can show
 - Automatic router backups contain passwords and keys, like any router backup.
 - The device check only tries to connect to 11 known services. It is not a virus or vulnerability scan.
 - The address shield and malware lists reduce risk but do not replace antivirus software.
-- Firmware installation runs one small script with administrator rights, after you type a confirmation and approve the Windows prompt.
+- Firmware installation runs one small script with administrator rights, after you type a confirmation and approve the Windows prompt or type your password on Linux. The Linux script copies the files to a folder only the administrator can change and checks them there.
 - The app does not detect intrusions. It announces new devices and outages.
 
 ## Outgoing connections

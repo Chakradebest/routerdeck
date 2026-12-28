@@ -69,7 +69,7 @@ Signing in, filtering and one-step Wi-Fi were also clicked through in the new in
 
 ## Not tested
 
-- The 331 devices added in 1.1.0, as physical devices. Checked were that each is found by name, has the right type, and gets steps that fit.
+- The 331 devices added in 1.2.0, as physical devices. Checked were that each is found by name, has the right type, and gets steps that fit.
 - The makers' own setup pages and apps. Menu names can differ.
 - How well the R8000's own radios work in each mode and with WPA3.
 - Real speed as a repeater or extender, and devices behind an extender.

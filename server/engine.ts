@@ -2,6 +2,7 @@ import * as collect from './collect.ts';
 import { analyseBand, ownNetworks } from './analysis/channels.ts';
 import { securityFindings } from './analysis/security.ts';
 import { summarise } from './analysis/stability.ts';
+import { modelCount } from './images.ts';
 import { catalogInfo, guessModel, modelInfo, OPENWRT_REVIEWED } from './catalog.ts';
 import { run } from './platform/exec.ts';
 import { system } from './platform/index.ts';
@@ -167,9 +168,20 @@ export class Engine {
   }
   /** Keeps this computer's internet on Wi-Fi while a cable goes to a router without internet. */
   async preferWifi() {
-    if (system.name !== 'windows') throw new Error(system.name === 'macos' ? 'Open System Settings > Network, choose Set Service Order from the menu, and drag Wi-Fi above Ethernet.' : 'Run: nmcli connection modify "your wired connection" ipv4.route-metric 5000');
+    if (system.name === 'macos') throw new Error('Open System Settings > Network, choose Set Service Order from the menu, and drag Wi-Fi above Ethernet.');
     const port = this.ports.find((p) => p.connected) ?? this.ports[0];
     if (!port) throw new Error('No wired network port was found.');
+    if (system.name === 'linux') {
+      const name = (await run('nmcli', ['-g', 'GENERAL.CONNECTION', 'device', 'show', port.name]).catch(() => undefined))?.stdout.trim();
+      if (!name) throw new Error('Connect the cable to the router first, and wait a few seconds.');
+      // The cable stays usable for the router, but is never chosen for the internet while Wi-Fi is there.
+      const done = await run('nmcli', ['connection', 'modify', 'id', name, 'ipv4.route-metric', '5000', 'ipv6.route-metric', '5000'], 120_000).catch(() => ({ code: 1 }));
+      if (done.code === 0) await run('nmcli', ['device', 'reapply', port.name], 60_000).catch(() => undefined);
+      await this.refreshNetwork();
+      if (done.code !== 0) throw new Error('The system did not allow the change. Try again and type your password if asked.');
+      this.store.audit('Kept the internet on Wi-Fi', port.name);
+      return;
+    }
     const inner = `Set-NetIPInterface -InterfaceAlias ''${port.name.replaceAll("'", "''''")}'' -InterfaceMetric 500`;
     const { code } = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `$ErrorActionPreference='Stop'; Start-Process powershell.exe -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '-NoProfile -Command "${inner}"'`], 120_000).catch(() => ({ code: 1 }));
     await this.refreshNetwork();
@@ -243,7 +255,7 @@ export class Engine {
       notices: this.store.notices(), backups: this.store.backups(), audit: this.store.audits(), protectedMacs: this.protectedMacs(), scanning: this.busy.has('scan'),
       ports: this.ports, internetVia: this.internetVia, onMain: this.onMain, pending: this.managed.pending, changes: this.store.changes(), options: Managed.options, milestones: this.store.milestones(), firmware: { ...this.firmware.state(), checks: this.firmwareChecks() },
       doors: { list: DOORS, running: this.doorScan, result: this.store.setting<ScanResult | undefined>('doors', undefined) },
-      system: system.name, catalog: catalogInfo, health: { startedAt: this.startedAt, memoryMb: Math.round(process.memoryUsage().rss / 1048576) },
+      system: system.name, catalog: { ...catalogInfo, files: modelCount }, health: { startedAt: this.startedAt, memoryMb: Math.round(process.memoryUsage().rss / 1048576) },
     };
   }
 }
