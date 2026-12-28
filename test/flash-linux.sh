@@ -19,5 +19,10 @@ fresh; router; r=$(flash "$(printf 0%.0s $(seq 64))"); check "a file that differ
 fresh; router; r=$(flash "" "" nothere0); check "a missing port is reported, and nothing is sent" "$([ "$r" = adapter ] && [ ! -e "$work/got" ] && echo yes)"
 fresh; router; r=$(flash "" 02:99:99:99:99:99); check "another router on the cable gets nothing" "$([ "$r" != 0 ] && [ ! -e "$work/got" ] && echo yes)"
 fresh; router cut; r=$(flash); check "a router that stops halfway is reported as not finished" "$([ -n "$r" ] && [ "$r" != 0 ] && echo yes)"
+if [ -f "$(dirname "$1")/openwrt-r8000.chk" ] && command -v node >/dev/null; then
+  bundle=$(cd "$(dirname "$1")" && pwd); cp -r "$bundle" "$work/bundle"; fresh; router
+  timeout 200 node "$here/flash-linux.mts" "$work/bundle" rdtest $mac "$work" > "$work/log" 2>&1; r=$?
+  check "the app installs the real OpenWrt image" "$([ $r = 0 ] && cmp -s "$bundle/openwrt-r8000.chk" "$work/got" && echo yes)"; sed 's/^/    /' "$work/log"
+fi
 check "nothing is left behind" "$([ -z "$(ls -d /run/routerdeck.* 2>/dev/null)" ] && echo yes)"
 exit $failed
