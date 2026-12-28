@@ -31,7 +31,7 @@ Download the file for your computer from [Releases](https://github.com/Chakradeb
 
 The warnings appear because the app has no paid certificate.
 
-**Only when you replace the firmware of an R8000,** the app also downloads Netgear's own firmware as your way back, and asks you to install the free [Npcap](https://npcap.com) driver. Their licences do not allow anyone else to include them. This step works on Windows only.
+**Only when you replace the firmware of an R8000,** the app also downloads Netgear's own firmware as your way back, and on Windows asks you to install the free [Npcap](https://npcap.com) driver. Their licences do not allow anyone else to include them. This step works on Windows and Linux.
 
 ## Good to know
 

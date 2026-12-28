@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { BOARD, checkImage, Firmware } from '../server/firmware.ts';
+import { BOARD, checkImage, Firmware, shellQuote } from '../server/firmware.ts';
 import { DOORS, scanDoors } from '../server/scan.ts';
 import { Store } from '../server/store.ts';
 import { Engine } from '../server/engine.ts';
@@ -33,9 +33,12 @@ test('installation is refused unless everything is confirmed and in place', asyn
     await assert.rejects(e.flash('openwrt', 'yes'), /INSTALL R8000/);
     await assert.rejects(e.flash('openwrt', 'INSTALL R8000'), /Not ready/);
     await assert.rejects(e.flash('stock', 'INSTALL R8000'), /Not ready/);
-    await assert.rejects(new Firmware(dir).flash('openwrt', 'aa:bb:cc:dd:ee:ff', 'Ethernet'), process.platform === 'win32' ? /Prepare the files/ : /Windows only/);
+    await assert.rejects(new Firmware(dir).flash('openwrt', 'aa:bb:cc:dd:ee:ff', 'Ethernet'), new Firmware(dir).possible ? /Prepare the files/ : /Windows and Linux only/);
     assert.throws(() => e.finishFlash());
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+test('paths reach the Linux script as one word each', () => {
+  assert.equal(shellQuote('/home/a b/it\'s $(x)'), `'/home/a b/it'\\''s $(x)'`);
 });
 test('the identity check needs a recent answer from the right model, and recovery works without it', () => {
   const f = new Firmware(tmpdir()), port = { name: 'Ethernet', connected: true } as WiredPort;
@@ -44,7 +47,7 @@ test('the identity check needs a recent answer from the right model, and recover
   assert.equal(id(d({})).identity, true);
   for (const bad of [{ revision: 'R8000P' }, { spare: false }, { detected: undefined }, { detected: { model: 'R7000', at: Date.now() } }, { detected: { model: 'R8000', at: Date.now() - 2 * 864e5 } }]) assert.equal(id(d(bad)).identity, false);
   assert.equal(id(d({}), 'Ethernet').route, false);
-  assert.deepEqual(f.checks(undefined, [], undefined, undefined).filter((c) => c.recovery).map((c) => c.id), ['files', 'npcap', 'known']);
+  assert.deepEqual(f.checks(undefined, [], undefined, undefined).filter((c) => c.recovery).map((c) => c.id), process.platform === 'win32' ? ['files', 'npcap', 'known'] : ['files', 'known']);
 });
 test('the device check tries only the listed services and reports what is open', async () => {
   const seen = new Set<number>();

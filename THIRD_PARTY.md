@@ -16,8 +16,8 @@ The router list stays under CC BY-SA 4.0, also when you change it.
 
 | What | Licence | Source |
 |---|---|---|
-| OpenWrt 25.12.7 for the R8000, Windows only. A separate file that is only copied to a router | GPL-2.0 and others | [openwrt](https://github.com/openwrt/openwrt/tree/v25.12.7), [packages](https://github.com/openwrt/packages) |
-| nmrpflash 0.9.28, Windows only. A separate program | GPL-3.0 | [nmrpflash](https://github.com/jclehner/nmrpflash/tree/v0.9.28) |
+| OpenWrt 25.12.7 for the R8000, Windows and Linux. A separate file that is only copied to a router | GPL-2.0 and others | [openwrt](https://github.com/openwrt/openwrt/tree/v25.12.7), [packages](https://github.com/openwrt/packages) |
+| nmrpflash 0.9.28, Windows and Linux. A separate program | GPL-3.0 | [nmrpflash](https://github.com/jclehner/nmrpflash/tree/v0.9.28) |
 | Electron, React, Lucide and their parts | MIT, ISC and others | Listed in `LICENSES.chromium.html` next to the app, and in `package-lock.json` |
 
 ## Never included
