@@ -18,7 +18,7 @@ Set up, protect and understand your routers, repeaters and switches. A free, off
 | **19 more Netgear models** | Installs OpenWrt automatically. Not yet tried by us on real ones |
 | **2,165 models of all brands** | Finds and checks the exact OpenWrt file, and warns when Wi-Fi would not work. Guides you through it on 191 of them |
 | **Routers with OpenWrt** | Wi-Fi, WPA2 and WPA3, filtering, protection, guest network, VPN, and router, repeater, extender or access point mode |
-| **Linksys with its own firmware** | Wi-Fi, guest network, router password and restart, without the Linksys page. For models with the Smart Wi-Fi interface |
+| **Linksys and older Cisco with their own firmware** | Wi-Fi, router password and restart, without the maker's page. Guest network on Smart Wi-Fi models, one-button extender by cable on older ones such as the E2500 |
 | **Everything else** | Step-by-step help for your type of device, its own settings page and the maker's support page. RouterDeck does not control these devices itself |
 | **Your network** | Devices, speed, Wi-Fi around you, a safety checkup and tests |
 | **Your taste** | 12 themes, light and dark, 8 app icons |

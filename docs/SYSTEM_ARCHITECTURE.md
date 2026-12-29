@@ -65,4 +65,4 @@ Solid lines are built. Dotted lines are planned.
 
 FreshTomato has no equivalent, so RouterDeck does not change it.
 
-Linksys firmware has none either. `server/linksys.ts` therefore keeps the earlier settings in memory, sends one change, reads the router until it shows the change, and offers to put the old settings back. It can change Wi-Fi, the guest network and the router password, and restart the router. A test limits it to these actions. Other original firmware is never signed in to.
+Linksys firmware has none either. `server/linksys.ts` therefore keeps the earlier settings in memory, sends one change, reads the router until it shows the change, and offers to put the old settings back. It can change Wi-Fi, the guest network and the router password, and restart the router. A test limits it to these actions. Older Cisco and Linksys models use HNAP in `server/hnap.ts`, on the same base. An empty field clears a setting there, so every value is sent back. Other original firmware is never signed in to.

@@ -69,6 +69,7 @@ Signing in, filtering and one-step Wi-Fi were also clicked through in the new in
 
 ## Not tested
 
+- Changing settings on a physical E2500. Its public description was read from a real one. The controls of 1.5.0 were tested against a simulated one that follows Cisco's published HNAP Device Kit.
 - Automatic installation on any physical router except one R8000. The other 19 models are on the tested list of the installation tool's author. The transfer itself is tested with a simulated router.
 - Guided installation on physical routers.
 - Changing settings on a physical Linksys router. The controls of 1.3.0 were tested against a simulated one that follows the formats in Linksys's own published app, including lost connections and refused changes.

@@ -4,7 +4,7 @@ export type Fleet = AppState['fleet'][number];
 export type StepId = 'found' | 'version' | 'firmware' | 'signin' | 'password' | 'wifi' | 'protect' | 'use';
 export interface Step { id: StepId; title: string; done: boolean }
 /** Linksys firmware that this app can control as it is. */
-export const speaksLinksys = (f: Fleet) => Boolean(f.linksys) || (f.detected?.method ?? '').startsWith('Linksys JNAP');
+export const speaksLinksys = (f: Fleet) => Boolean(f.linksys) || (f.detected?.method ?? '').startsWith('Linksys ');
 export const runsOpenWrt = (f: Fleet) => !speaksLinksys(f) && Boolean(f.managed || f.mac || /openwrt|luci/i.test(f.detected?.model ?? ''));
 
 /** An address alone proves nothing. The router has to have said something. */

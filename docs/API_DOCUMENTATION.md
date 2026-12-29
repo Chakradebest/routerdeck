@@ -40,7 +40,7 @@ Base address `http://127.0.0.1:<port>/api`, with a port chosen at each start. Fo
 
 `POST /models/:id/check` looks at the router on the cable. `POST /models/:id/install` with `{ confirm: "INSTALL" }` **writes firmware**, for models marked automatic only.
 
-`POST /fleet/:id/linksys` takes `{ kind: "wifi" | "guest" | "restart" | "restore" | "refresh" }` with the new values, for routers with Linksys firmware.
+`POST /fleet/:id/linksys` takes `{ kind: "wifi" | "guest" | "extend" | "restart" | "restore" | "refresh" }` with the new values, for routers with Linksys firmware.
 
 Fleet ids are created with POST `/fleet`. Models are the five guided ones, `other`, or a catalogue key from `/catalog`.
 

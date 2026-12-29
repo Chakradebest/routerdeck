@@ -91,6 +91,8 @@ function SignIn({ s, f, reload, go, pro }: PageProps & { f: Fleet }) {
   const saved = s.remembered.includes(f.id), [password, setPassword] = useState(''), [remember, setRemember] = useState(false), [http, setHttp] = useState(false), [failed, setFailed] = useState(false);
   useEffect(() => { if (saved) void api(`/fleet/${f.id}/connect`, 'POST', { saved: true }).then(reload).catch(() => setFailed(true)); }, [saved]);
   if (saved && !failed) return <Card title="Signing in" wide><p role="status">Connecting to {f.name}…</p></Card>;
+  const told = sessionStorage.getItem(`said:${f.id}`);
+  if (told && speaksLinksys(f)) return <Card title="Now move the cable" sub={told} wide><ol className="numbered"><li>Move the cable as described above.</li><li>Wait two minutes, then join its Wi-Fi with your phone. If you get internet, it works.</li><li>Its own page and these controls are at {f.ip} from then on, when this computer is on your home network.</li></ol><div className="buttons"><button className="primary" onClick={() => { sessionStorage.removeItem(`said:${f.id}`); void reload(); }}>Done</button></div></Card>;
   if (speaksLinksys(f)) return <Card title="Sign in to the router" sub="RouterDeck controls its Linksys firmware directly. Nothing has to be replaced." wide>
     {failed && <Status level="warning">The router did not answer, or its password changed.</Status>}
     <label className="field pick">Router admin password<input type="password" autoComplete="off" value={password} onChange={(e) => setPassword(e.target.value)} /><small>The one for the Linksys page, not the Wi-Fi password. On a router that was reset it is often "admin".</small></label>

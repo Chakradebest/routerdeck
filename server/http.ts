@@ -9,6 +9,7 @@ import { buildReport } from './report.ts';
 import { assertHost, isPrivateIPv4, SafetyError } from './safety.ts';
 import { modelInfo, searchCatalog } from './catalog.ts';
 import { imagesFor, saveImage, searchModels } from './images.ts';
+import { hnapProtocol } from './hnap.ts';
 import { ChangeError } from './changes.ts';
 import { RouterError } from './openwrt.ts';
 import * as collect from './collect.ts';
@@ -138,7 +139,8 @@ export function createApp({ store, engine, token, port, webRoot, onShutdown, onP
         const key = `secret:${id}`, saved = store.setting<string>(key, ''), use = b.saved === true;
         if (use && (!saved || !secrets)) throw new HttpError(400, 'No password is stored for this router.');
         const password = use ? secrets!.decrypt(saved) : typeof b.password === 'string' ? b.password.slice(0, 200) : '';
-        if (store.fleet().find((f) => f.id === id)!.detected?.method.startsWith('Linksys JNAP')) await engine.linksys.connect(id, password, use || b.allowHttp === true);
+        const method = store.fleet().find((f) => f.id === id)!.detected?.method ?? '';
+        if (method.startsWith('Linksys ')) await engine.linksys.connect(id, password, use || b.allowHttp === true, method === 'Linksys HNAP' ? hnapProtocol : undefined);
         else await engine.managed.connect(id, password, b.allowHttp === true);
         if (!use) store.setSetting(key, b.remember === true && secrets ? secrets.encrypt(password) : '');
         return send({ ok: true });
@@ -151,6 +153,7 @@ export function createApp({ store, engine, token, port, webRoot, onShutdown, onP
         if (b.kind === 'refresh') { await engine.linksys.refresh(id); return send({ message: 'Refreshed.' }); }
         if (b.kind === 'wifi') return send(await engine.linksys.change(id, { kind: 'wifi', radio: text(b.radio, 40), on, ssid, password, security: text(b.security, 40), channel: Number.isInteger(b.channel) ? b.channel as number : 0 }));
         if (b.kind === 'guest') return send(await engine.linksys.change(id, { kind: 'guest', on, ssid, password }));
+        if (b.kind === 'extend') return send(await engine.linksys.change(id, { kind: 'extend', ip: text(b.ip, 15) }));
         if (b.kind === 'restart' || b.kind === 'restore') return send(await engine.linksys.change(id, { kind: b.kind }));
         throw new HttpError(400, 'Unknown change.');
       }

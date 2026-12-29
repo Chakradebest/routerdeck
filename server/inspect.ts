@@ -1,4 +1,5 @@
 import { connect } from 'node:net';
+import { value } from './hnap.ts';
 import { guessModel, modelInfo } from './catalog.ts';
 import type { FleetDevice } from './types.ts';
 
@@ -40,6 +41,13 @@ export function parseJnap(text: string): Omit<Detected, 'at'> | undefined {
     return { model: o.modelNumber, revision: str(o.hardwareVersion), firmware: str(o.firmwareVersion), method: 'Linksys JNAP GetDeviceInfo' };
   } catch { return undefined; }
 }
+/** Older Cisco, Linksys and D-Link routers describe themselves through HNAP. */
+export function parseHnap(text: string): Omit<Detected, 'at'> | undefined {
+  const model = value(text, 'ModelName').slice(0, 60), vendor = value(text, 'VendorName').slice(0, 40);
+  if (!/HNAP1/.test(text) || !model) return undefined;
+  const cisco = /linksys|cisco/i.test(vendor);
+  return { model: cisco ? model : `${vendor} ${model}`.trim(), firmware: value(text, 'FirmwareVersion').slice(0, 60) || undefined, method: cisco ? 'Linksys HNAP' : 'HNAP description' };
+}
 export function parseGeneric(text: string): Omit<Detected, 'at'> | undefined {
   const m = /(EA6900|E2500|E900|R8000P?|LV-(?:WR|AC|UE)\d+[A-Z]*|OpenWrt|LuCI|FreshTomato)/i.exec(text);
   return m ? { model: m[1], method: 'login page text' } : undefined;
@@ -52,6 +60,8 @@ export async function identify(origin: string): Promise<Detected | undefined> {
   if (netgear) return { ...netgear, at: Date.now() };
   const jnap = parseJnap((await get('/JNAP/', { method: 'POST', body: '{}', headers: { 'content-type': 'application/json', 'x-jnap-action': 'http://linksys.com/jnap/core/GetDeviceInfo' } })) ?? '');
   if (jnap) return { ...jnap, at: Date.now() };
+  const old = parseHnap((await get('/HNAP1/')) ?? '');
+  if (old) return { ...old, at: Date.now() };
   const page = (await get('/')) ?? '', generic = parseGeneric(page);
   if (generic) return { ...generic, at: Date.now() };
   // Only the title and login prompt are used. Long pages mention other products.

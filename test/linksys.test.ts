@@ -93,7 +93,7 @@ test('an open network can be secured, and its old settings are not mixed in', ()
   const old = radio('R', '2.4GHz', 'Old', [1]) as any; old.settings = { ...old.settings, security: 'WEP', wepSettings: { key1: 'x' }, wpaPersonalSettings: undefined };
   const s = { radios: [old], devices: [] } as any, c = { kind: 'wifi', radio: 'R', on: true, ssid: 'Old', password: '', security: 'WPA2-Personal', channel: 0 } as const;
   assert.throws(() => plan(s, c), /12 to 63/);
-  const sent = (plan(s, { ...c, password: 'a-long-new-password' }).body as any).radios[0].settings;
+  const sent = (plan(s, { ...c, password: 'a-long-new-password' }).steps[0]!.body as any).radios[0].settings;
   assert.equal(sent.wepSettings, undefined); assert.equal(sent.wpaPersonalSettings.passphrase, 'a-long-new-password');
 });
 test('a router with Linksys firmware goes straight to signing in', () => {

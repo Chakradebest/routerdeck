@@ -127,6 +127,8 @@ test('charts keep peaks and count lost replies in every bucket', () => {
 test('only the Linksys module signs in to original firmware, and it can only change what it shows', () => {
   const set = [...new Set(readFileSync('server/linksys.ts', 'utf8').match(/'[a-z]+\/(?!Get|GetDevices)[A-Z]\w+'/g))].sort();
   assert.deepEqual(set, ["'core/Reboot'", "'core/SetAdminPassword'", "'core/SetAdminPassword2'", "'guestnetwork/SetGuestRadioSettings'", "'wirelessap/SetRadioSettings'"]);
-  const src = readdirSync('server', { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts') && f !== 'linksys.ts').map((f) => readFileSync(`server/${f}`, 'utf8')).join('\n');
+  const old = readFileSync('server/hnap.ts', 'utf8');
+  assert.deepEqual([...new Set(old.match(/'(Set\w+|Reboot|Restore\w+|\w*Upload|Add\w+|Delete\w+|Reset\w+)'/g))].sort(), ["'Reboot'", "'SetDeviceSettings'", "'SetRouterLanSettings2'", "'SetWLanRadioSecurity'", "'SetWLanRadioSettings'"]);
+  const src = readdirSync('server', { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts') && f !== 'linksys.ts' && f !== 'hnap.ts').map((f) => readFileSync(`server/${f}`, 'utf8')).join('\n');
   assert.doesNotMatch(src, /\bauthorization\b|x-jnap-authorization|jnap\/[a-z/]*Set[A-Z]|\/apply\.cgi/i);
 });

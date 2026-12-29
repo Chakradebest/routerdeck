@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.0, 29 December 2026
+
+- **Controls older Cisco and Linksys routers with their own firmware,** such as the E2500: Wi-Fi, router password, connected devices and restart. They are recognised by themselves.
+- **One button makes such a router an extender by cable:** it gets a free address on your home network and stops giving out addresses.
+- A router password change is only reported when the router accepts the new password.
+
 ## 1.4.0, 29 December 2026
 
 - **Automatic OpenWrt installation for 19 more Netgear models,** such as the R6220, R6700 v2, R6800, EX6150 v2, WNDR3800 and Orbi RBR50. The router has to name its exact model itself.
