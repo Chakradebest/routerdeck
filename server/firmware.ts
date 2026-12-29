@@ -7,7 +7,7 @@ import { powershellJson, run } from './platform/exec.ts';
 import { RouterError } from './openwrt.ts';
 import type { FleetDevice, WiredPort } from './types.ts';
 
-/** Only the R8000 can be installed from here: it is the one device whose image, board and recovery were all verified. */
+/** The R8000 has its own image, with add-ons and a verified way back. Other models get the image that OpenWrt publishes. */
 export const BOARD = 'U12H315T00_NETGEAR';
 export const VERSION = '25.12.7';
 export const PACKAGES = ['luci-ssl', 'adblock', 'luci-app-adblock', 'banip', 'luci-app-banip', 'luci-proto-wireguard', 'luci-proto-relay', 'relayd', 'tcpdump-mini', '-wpad-basic-mbedtls', 'wpad-mbedtls'];
@@ -72,12 +72,12 @@ function openTerminal(script: string) {
 }
 
 export type ImageKind = 'openwrt' | 'stock';
-export interface FlashJob { kind: ImageKind; phase: 'approve' | 'running' | 'done' | 'failed'; message: string; started: number }
+export interface FlashJob { kind: ImageKind; model?: string; phase: 'approve' | 'running' | 'done' | 'failed'; message: string; started: number }
 export interface Check { id: string; ok: boolean; label: string; help: string; recovery: boolean }
 
 export class Firmware {
   busy?: string; error?: string; job?: FlashJob; npcap = false;
-  private dir: string; private files: Partial<Record<ImageKind | 'tool', { path: string; sha: string }>> = {};
+  readonly dir: string; private files: Partial<Record<ImageKind | 'tool', { path: string; sha: string }>> = {};
   private bundle?: string;
   /** `bundleDir` holds the files that came with the installer, so nothing but Netgear's own firmware needs downloading. */
   constructor(dataDir: string, bundleDir?: string) { this.dir = join(dataDir, 'firmware'); this.bundle = bundleDir; this.load(); this.unpackBundle(); }
@@ -123,8 +123,14 @@ export class Firmware {
         writeFileSync(at, zip); await unzip(at, join(this.dir, 'stock')); rmSync(at);
         this.accept('stock', join(this.dir, 'stock', STOCK.file), STOCK.sha);
       }
+      await this.prepareTool();
+    } catch (e) { this.error = (e as Error).message; throw e; } finally { this.busy = undefined; this.checkNpcap(); }
+  }
+  async prepareTool() {
+      mkdirSync(this.dir, { recursive: true });
       if (!this.files.tool) {
         this.busy = 'Downloading the installation tool';
+        try {
         const source = TOOLS[process.platform];
         if (!source) throw new RouterError('Installing firmware works from Windows and Linux only.');
         const zip = await download(source.url), at = join(this.dir, 'tool.zip'), to = join(this.dir, 'tool');
@@ -133,8 +139,8 @@ export class Firmware {
         const exe = readdirSync(to, { recursive: true, encoding: 'utf8' }).find((f) => TOOL_FILE.test(f));
         if (!exe) throw new RouterError('The installation tool is missing from its archive.');
         const path = join(to, exe); this.keep('tool', path, sha(readFileSync(path)));
+        } finally { this.busy = undefined; }
       }
-    } catch (e) { this.error = (e as Error).message; throw e; } finally { this.busy = undefined; this.checkNpcap(); }
   }
   private accept(kind: ImageKind, path: string, expected: string) {
     const d = readFileSync(path), c = checkImage(d);
@@ -176,9 +182,17 @@ export class Firmware {
     if (this.job && ['approve', 'running'].includes(this.job.phase)) throw new RouterError('An installation is already running.');
     const image = this.files[kind], tool = this.files.tool;
     if (!image || !tool) throw new RouterError('Prepare the files first.');
+    if (!checkImage(readFileSync(image.path)).ok) throw new RouterError('The firmware file changed since it was checked. Prepare the files again.');
+    await this.send(kind, image, mac, port);
+  }
+  /** Sends one checked file to one hardware address. Every model goes through here. */
+  async send(kind: ImageKind, image: { path: string; sha: string }, mac: string, port: string, model?: string) {
+    if (!this.possible) throw new RouterError('Installing firmware works from Windows and Linux only.');
+    if (this.job && ['approve', 'running'].includes(this.job.phase)) throw new RouterError('An installation is already running.');
+    const tool = this.files.tool;
+    if (!tool) throw new RouterError('Prepare the files first.');
     // Checked again now, in case a file changed on disk since it was downloaded.
-    const data = readFileSync(image.path), c = checkImage(data);
-    if (!c.ok || sha(data) !== image.sha) throw new RouterError('The firmware file changed since it was checked. Prepare the files again.');
+    if (sha(readFileSync(image.path)) !== image.sha) throw new RouterError('The firmware file changed since it was checked. Prepare the files again.');
     if (sha(readFileSync(tool.path)) !== tool.sha) throw new RouterError('The installation tool changed since it was checked. Prepare the files again.');
     if (!/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(mac)) throw new RouterError('The router\'s hardware address is not valid.');
     const linux = process.platform === 'linux';
@@ -186,7 +200,7 @@ export class Firmware {
     const adapter = linux ? { mac: '' } : await powershellJson<{ mac: string }>(`@{ mac="$((Get-NetAdapter -Name '${port.replaceAll("'", "''")}').MacAddress)" } | ConvertTo-Json`);
     const name = linux ? 'flash.sh' : 'flash.ps1', result = join(this.dir, 'result.txt'), script = this.bundle && existsSync(join(this.bundle, name)) ? join(this.bundle, name) : join(dirname(fileURLToPath(import.meta.url)), 'platform', name);
     rmSync(result, { force: true });
-    const job: FlashJob = { kind, phase: 'approve', message: linux ? 'A terminal window asks for your password.' : 'Windows asks for permission. Choose Yes.', started: Date.now() };
+    const job: FlashJob = { kind, model, phase: 'approve', message: linux ? 'A terminal window asks for your password.' : 'Windows asks for permission. Choose Yes.', started: Date.now() };
     this.job = job;
     if (linux) {
       const start = join(this.dir, 'start.sh');

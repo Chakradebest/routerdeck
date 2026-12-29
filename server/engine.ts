@@ -2,7 +2,7 @@ import * as collect from './collect.ts';
 import { analyseBand, ownNetworks } from './analysis/channels.ts';
 import { securityFindings } from './analysis/security.ts';
 import { summarise } from './analysis/stability.ts';
-import { modelCount } from './images.ts';
+import { imagesFor, isThisNetgear, known, modelCount, saveImage } from './images.ts';
 import { catalogInfo, guessModel, modelInfo, OPENWRT_REVIEWED } from './catalog.ts';
 import { run } from './platform/exec.ts';
 import { system } from './platform/index.ts';
@@ -166,7 +166,7 @@ export class Engine {
     let detected = (await portOpen(ip, 80)) ? await identify(`http://${ip}`) : undefined;
     if (!detected) for (const h of await collect.ssdpSearch(2500, where.address)) if (h.ip === ip) { const d = await describeUpnp(ip, h.location); if (d) { detected = { ...d, at: Date.now() }; break; } }
     const openwrt = /openwrt|luci/i.test(detected?.model ?? ''), known = this.store.fleet().find((f) => f.mac === mac || (f.ip === ip && detected?.model && modelInfo(f.model)!.guided && modelInfo(f.model)!.matches(detected.model)));
-    return { found: true as const, ip, detected, openwrt, existing: known?.id, suggestion: detected?.model ? guessModel(detected.model) : undefined };
+    return { found: true as const, ip, mac, over: where.over, detected, openwrt, existing: known?.id, suggestion: detected?.model ? guessModel(detected.model) : undefined };
   }
   /** Keeps this computer's internet on Wi-Fi while a cable goes to a router without internet. */
   async preferWifi() {
@@ -205,10 +205,46 @@ export class Engine {
     this.store.audit('Started a firmware installation', kind);
     await this.firmware.flash(kind, mac, port.name);
   }
+  /** The router on the cable, for a model that installs automatically. Forgotten after an hour, so a swapped router is noticed. */
+  private target?: { id: string; mac: string; ip: string; port: string; at: number };
+  /** Looks at the router on the cable. Only a Netgear that names exactly this model is accepted for an automatic installation. */
+  async checkTarget(id: string) {
+    this.target = undefined;
+    const k = known(id), r = await this.discover();
+    if (!r.found) return { found: false as const, reason: r.reason };
+    const said = r.detected?.model ?? '', auto = k.how === 'auto' && r.over === 'cable' && r.detected?.method === 'Netgear currentsetting.htm' && isThisNetgear(id, said), port = this.ports.find((p) => p.connected);
+    if (auto && port) this.target = { id, mac: r.mac, ip: r.ip, port: port.name, at: Date.now() };
+    return { found: true as const, ip: r.ip, said, openwrt: r.openwrt, match: auto };
+  }
+  async installModel(id: string, confirm: string) {
+    const k = known(id), t = this.target;
+    if (k.how !== 'auto' || k.wifi !== 'good') throw new Error('This model cannot be installed automatically.');
+    if (!this.firmware.possible) throw new Error('Installing firmware works from Windows and Linux only.');
+    if (confirm !== 'INSTALL') throw new Error('Type INSTALL to confirm.');
+    if (t?.id !== id || Date.now() - t.at > 3_600_000) throw new Error('Let the app check the router on the cable first.');
+    this.firmware.checkNpcap(); await this.refreshNetwork();
+    if (!this.firmware.npcap) throw new Error('Install the free Npcap driver from npcap.com first, and leave "WinPcap API-compatible Mode" ticked.');
+    if (this.managed.busy()) throw new Error('Finish the current change first.');
+    if (this.internetVia === undefined || this.internetVia === t.port) throw new Error('This computer\'s internet uses that cable. Join your home Wi-Fi first.');
+    if (await this.guardTarget(t.ip) !== t.mac) throw new Error('Another router is on the cable now. Let the app check it again.');
+    const image = (await imagesFor(id)).images.find((i) => i.use === 'first');
+    if (!image) throw new Error('OpenWrt has no file for a first installation on this model.');
+    await this.firmware.prepareTool();
+    const path = await saveImage(id, image.name, this.firmware.dir);
+    this.store.audit('Started a firmware installation', k.name);
+    await this.firmware.send('openwrt', { path, sha: image.sha }, t.mac, t.port, id);
+  }
+  private async guardTarget(ip: string) {
+    await collect.ping(ip);
+    const v = await collect.networkInfo(this.protectedMacs());
+    return assertInspectable(ip, { neighbours: v.neighbours, gateways: v.gateways, protectedMacs: this.protectedMacs(), spare: true });
+  }
+
   /** After an installation the router starts fresh, at OpenWrt's or Netgear's default address. */
   finishFlash() {
     const j = this.firmware.job;
     if (j?.phase !== 'done') throw new Error('No finished installation.');
+    if (j.model) { this.store.audit('Installed firmware', known(j.model).name); this.firmware.job = undefined; this.target = undefined; return; }
     const id = this.r8000()?.id;
     if (id) { this.store.moveFleet(id, '192.168.1.1'); this.store.pair(id); this.store.setDetected(id, undefined); }
     this.store.audit('Installed firmware', j.kind); this.firmware.job = undefined;

@@ -84,6 +84,12 @@ export function createApp({ store, engine, token, port, webRoot, onShutdown, onP
     }
     if (route === 'GET /api/catalog') { const kind = url.searchParams.get('kind') ?? ''; return send(searchCatalog((url.searchParams.get('q') ?? '').slice(0, 80), 40, (['router', 'mesh', 'extender', 'ap', 'switch'] as const).find((k) => k === kind))); }
     if (route === 'GET /api/models') return send(searchModels((url.searchParams.get('q') ?? '').slice(0, 80)));
+    const act = /^\/api\/models\/([\w%.,+-]{2,120})\/(check|install)$/.exec(url.pathname);
+    if (act && req.method === 'POST') {
+      const id = decodeURIComponent(act[1]!);
+      if (act[2] === 'check') return send(await engine.checkTarget(id));
+      await engine.installModel(id, text((await jsonBody(req)).confirm, 40)); return send({ ok: true });
+    }
     const model = /^\/api\/models\/([\w%.,+-]{2,120})$/.exec(url.pathname)?.[1];
     if (model && req.method === 'GET') return send(await imagesFor(decodeURIComponent(model)));
     if (model && req.method === 'POST') {

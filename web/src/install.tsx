@@ -6,7 +6,7 @@ import { Action, Card, Status, type PageProps } from './ui.tsx';
 
 /** Installing firmware on the R8000. `stock` is the way back and is reached from Help. */
 export function InstallStep({ s, reload, f, go, stock }: PageProps & { f: Fleet; stock?: boolean }) {
-  const fw = s.firmware, job = fw.job, kind = stock ? 'stock' : 'openwrt', name = stock ? 'Netgear\'s own firmware' : 'OpenWrt';
+  const fw = s.firmware, job = fw.job?.model ? undefined : fw.job, kind = stock ? 'stock' : 'openwrt', name = stock ? 'Netgear\'s own firmware' : 'OpenWrt';
   const [power, setPower] = useState(false), [confirm, setConfirm] = useState('');
   const checks = fw.checks.filter((c) => c.recovery || !stock), files = checks.find((c) => c.id === 'files')?.ok, ready = checks.every((c) => c.ok), running = job?.phase === 'approve' || job?.phase === 'running';
   if (!fw.possible) return <Card title={`Install ${name}`} wide><p>This step works from a Windows or Linux computer only. Everything after it works here too.</p></Card>;

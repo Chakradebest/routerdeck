@@ -25,6 +25,7 @@ The interface runs in a sandbox without access to files or programs. It can show
 - Stored router backups are **not encrypted**. They are in your own user folder. Use BitLocker to protect them if the PC is stolen.
 - Programs running as you can read the app's data, like that of any app.
 - The first connection to a router trusts the certificate it sees. Make it over a direct cable.
+- Automatic installation needs the exact model name from the router itself, over the cable, not older than an hour, and is refused for protected routers. The file must match OpenWrt's published checksum.
 - Linksys firmware takes the admin password unencrypted. The app asks for confirmation that the way there is a cable or the router's own protected Wi-Fi, and never contacts a protected router.
 - Automatic router backups contain passwords and keys, like any router backup.
 - The device check only tries to connect to 11 known services. It is not a virus or vulnerability scan.

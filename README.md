@@ -15,6 +15,8 @@ Set up, protect and understand your routers, repeaters and switches. A free, off
 | **Any equipment** | Knows 3,438 routers, mesh systems, repeaters, access points and switches from 459 brands, and tells you what each can do |
 | **Already on your network** | Recognises equipment by its network name and offers to add it |
 | **Netgear R8000** | Installs OpenWrt from the app, without a Netgear login, and can go back |
+| **19 more Netgear models** | Installs OpenWrt automatically. Not yet tried by us on real ones |
+| **2,165 models of all brands** | Finds and checks the exact OpenWrt file, and warns when Wi-Fi would not work. Guides you through it on 191 of them |
 | **Routers with OpenWrt** | Wi-Fi, WPA2 and WPA3, filtering, protection, guest network, VPN, and router, repeater, extender or access point mode |
 | **Linksys with its own firmware** | Wi-Fi, guest network, router password and restart, without the Linksys page. For models with the Smart Wi-Fi interface |
 | **Everything else** | Step-by-step help for your type of device, its own settings page and the maker's support page. RouterDeck does not control these devices itself |

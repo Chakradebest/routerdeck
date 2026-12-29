@@ -27,7 +27,7 @@ export function RoutersPage(p: PageProps) {
       <button className="router add" onClick={() => p.go('routers/add')}><Plus size={26} aria-hidden /><b>Find a router by cable</b><span className="muted">Plug it in. The app finds out what it is.</span></button></div>
     {p.s.suggestions.length > 0 && <Card title="Already on your network" sub="Recognised by name. Is it yours?" wide><ul className="rows">{p.s.suggestions.map((x) => <li key={x.ip}><div><b>{x.name}</b><small>At {x.ip}</small></div><div className="buttons"><Action run={async () => { await api(`/devices/${x.mac}/notmine`, 'POST', {}); await p.reload(); }}>Hide</Action><Action run={() => addAndOpen(p, x.model, x.ip)}>Add</Action></div></li>)}</ul></Card>}
     <Card title="Add by name" sub={`Routers, repeaters, mesh and switches: ${p.s.catalog.routers.toLocaleString()} models from ${p.s.catalog.brands} brands.`} wide><Lookup filter onPick={(m) => addAndOpen(p, m)} /></Card>
-    <FirmwareFinder models={p.s.catalog.files} />
+    <FirmwareFinder {...p} />
   </>;
 }
 

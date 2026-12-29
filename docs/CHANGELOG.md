@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.0, 29 December 2026
+
+- **Automatic OpenWrt installation for 19 more Netgear models,** such as the R6220, R6700 v2, R6800, EX6150 v2, WNDR3800 and Orbi RBR50. The router has to name its exact model itself.
+- **Guided installation for 191 models of other brands** that accept OpenWrt on their own update page: the app gets and checks the file, finds the router, opens its page, and takes over when OpenWrt runs.
+- Each model is marked as automatic, guided, for experts, or own firmware only.
+- Fixed: files that would cost a router its Wi-Fi, such as for the E2500 v1 to v3, were offered without a warning.
+
 ## 1.3.0, 29 December 2026
 
 - **Controls Linksys routers without replacing their firmware:** Wi-Fi, guest network, router password, connected devices and restart. For models with the Linksys Smart Wi-Fi interface, such as the EA6900.
