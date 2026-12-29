@@ -17,7 +17,7 @@ export function PasswordField({ label, value, set, placeholder }: { label: strin
       {value && <button type="button" onClick={() => { void navigator.clipboard.writeText(value).then(() => setCopied(true)); }}><Copy size={15} aria-hidden />{copied ? 'Copied' : 'Copy'}</button>}</div>
     <small>{KINDS.find((k) => k.id === kind)!.about}. Write it down before you apply it.</small></div>;
 }
-const Toggle = ({ on, set, label, about, note }: { on: boolean; set: (v: boolean) => void; label: string; about: string; note?: string }) => <label className="toggle"><input type="checkbox" role="switch" checked={on} onChange={(e) => set(e.target.checked)} /><span><b>{label}</b><small>{about}{note && <em> {note}</em>}</small></span></label>;
+export const Toggle = ({ on, set, label, about, note }: { on: boolean; set: (v: boolean) => void; label: string; about: string; note?: string }) => <label className="toggle"><input type="checkbox" role="switch" checked={on} onChange={(e) => set(e.target.checked)} /><span><b>{label}</b><small>{about}{note && <em> {note}</em>}</small></span></label>;
 const Security = ({ o, value, set, label = 'Security', keyOnly }: { o: Options; value: string; set: (v: string) => void; label?: string; keyOnly?: boolean }) => { const list = o.security.filter((x) => !keyOnly || x.key); return <label className="field">{label}<select value={value} onChange={(e) => set(e.target.value)}>{list.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select><small>{list.find((x) => x.id === value)?.about}</small></label>; };
 
 function QuickWifi({ m, o, propose, avoid }: PanelProps) {

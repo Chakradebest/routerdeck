@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0, 29 December 2026
+
+- **Controls Linksys routers without replacing their firmware:** Wi-Fi, guest network, router password, connected devices and restart. For models with the Linksys Smart Wi-Fi interface, such as the EA6900.
+- Every change is read back from the router, and the earlier settings can be put back with one press.
+- Corrected: Wi-Fi of the EA6900 v1 can work with OpenWrt, but only in custom builds with an experimental driver.
+
 ## 1.2.0, 28 December 2026
 
 - 331 devices from 29 brands, checked by name: routers, mesh systems, repeaters, access points and switches, each with steps for its type.

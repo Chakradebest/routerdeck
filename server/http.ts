@@ -115,7 +115,7 @@ export function createApp({ store, engine, token, port, webRoot, onShutdown, onP
     }
     m = /^\/api\/devices\/([0-9a-f:]{17})\/protect$/.exec(url.pathname);
     if (m && req.method === 'POST') { engine.protect(m[1]!); return send({ ok: true }); }
-    m = /^\/api\/fleet\/(\w+)(\/inspect|\/backup|\/connect|\/disconnect|\/forget|\/plan|\/password|\/survey|\/allowed|\/reload)?$/.exec(url.pathname);
+    m = /^\/api\/fleet\/(\w+)(\/inspect|\/backup|\/connect|\/disconnect|\/forget|\/plan|\/password|\/survey|\/allowed|\/reload|\/linksys)?$/.exec(url.pathname);
     if (m && store.fleet().some((f) => f.id === m![1])) {
       const id = m[1]!;
       if (req.method === 'PUT' && !m[2]) {
@@ -126,19 +126,28 @@ export function createApp({ store, engine, token, port, webRoot, onShutdown, onP
         store.updateFleet(id, v); store.audit('Updated hardware record', id);
         return send({ ok: true });
       }
-      if (req.method === 'DELETE' && !m[2]) { await engine.managed.disconnect(id); store.setSetting(`secret:${id}`, ''); store.removeFleet(id); store.audit('Removed a router from the list', id); return send({ ok: true }); }
+      if (req.method === 'DELETE' && !m[2]) { engine.linksys.disconnect(id); await engine.managed.disconnect(id); store.setSetting(`secret:${id}`, ''); store.removeFleet(id); store.audit('Removed a router from the list', id); return send({ ok: true }); }
       if (req.method === 'POST' && m[2] === '/connect') {
         const b = await jsonBody(req);
         const key = `secret:${id}`, saved = store.setting<string>(key, ''), use = b.saved === true;
         if (use && (!saved || !secrets)) throw new HttpError(400, 'No password is stored for this router.');
         const password = use ? secrets!.decrypt(saved) : typeof b.password === 'string' ? b.password.slice(0, 200) : '';
-        await engine.managed.connect(id, password, b.allowHttp === true);
+        if (store.fleet().find((f) => f.id === id)!.detected?.method.startsWith('Linksys JNAP')) await engine.linksys.connect(id, password, use || b.allowHttp === true);
+        else await engine.managed.connect(id, password, b.allowHttp === true);
         if (!use) store.setSetting(key, b.remember === true && secrets ? secrets.encrypt(password) : '');
         return send({ ok: true });
       }
-      if (req.method === 'POST' && m[2] === '/disconnect') { await engine.managed.disconnect(id); return send({ ok: true }); }
-      if (req.method === 'POST' && m[2] === '/forget') { await engine.managed.disconnect(id); store.setSetting(`secret:${id}`, ''); store.pair(id); store.audit('Forgot a pairing', id); return send({ ok: true }); }
-      if (req.method === 'POST' && m[2] === '/password') { const b = await jsonBody(req); const password = typeof b.password === 'string' ? b.password : ''; await engine.managed.setPassword(id, password); if (store.setting(`secret:${id}`, '') && secrets) store.setSetting(`secret:${id}`, secrets.encrypt(password)); return send({ ok: true }); }
+      if (req.method === 'POST' && m[2] === '/disconnect') { engine.linksys.disconnect(id); await engine.managed.disconnect(id); return send({ ok: true }); }
+      if (req.method === 'POST' && m[2] === '/forget') { engine.linksys.disconnect(id); await engine.managed.disconnect(id); store.setSetting(`secret:${id}`, ''); store.pair(id); store.audit('Forgot a pairing', id); return send({ ok: true }); }
+      if (req.method === 'POST' && m[2] === '/password') { const b = await jsonBody(req); const password = typeof b.password === 'string' ? b.password : ''; if (engine.linksys.has(id)) await engine.linksys.setPassword(id, password); else await engine.managed.setPassword(id, password); if (store.setting(`secret:${id}`, '') && secrets) store.setSetting(`secret:${id}`, secrets.encrypt(password)); return send({ ok: true }); }
+      if (req.method === 'POST' && m[2] === '/linksys') {
+        const b = await jsonBody(req), on = b.on === true, ssid = typeof b.ssid === 'string' ? b.ssid.slice(0, 64) : '', password = typeof b.password === 'string' ? b.password.slice(0, 100) : '';
+        if (b.kind === 'refresh') { await engine.linksys.refresh(id); return send({ message: 'Refreshed.' }); }
+        if (b.kind === 'wifi') return send(await engine.linksys.change(id, { kind: 'wifi', radio: text(b.radio, 40), on, ssid, password, security: text(b.security, 40), channel: Number.isInteger(b.channel) ? b.channel as number : 0 }));
+        if (b.kind === 'guest') return send(await engine.linksys.change(id, { kind: 'guest', on, ssid, password }));
+        if (b.kind === 'restart' || b.kind === 'restore') return send(await engine.linksys.change(id, { kind: b.kind }));
+        throw new HttpError(400, 'Unknown change.');
+      }
       if (req.method === 'POST' && m[2] === '/survey') return send(await engine.managed.scanWifi(id, text((await jsonBody(req)).radio, 40)));
       if (req.method === 'POST' && m[2] === '/reload') { engine.managed.reloadFilters(id); return send({ ok: true }); }
       if (req.method === 'GET' && m[2] === '/allowed') return send(await engine.managed.allowed(id));

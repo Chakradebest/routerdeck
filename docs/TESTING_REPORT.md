@@ -69,6 +69,8 @@ Signing in, filtering and one-step Wi-Fi were also clicked through in the new in
 
 ## Not tested
 
+- Changing settings on a physical Linksys router. The controls of 1.3.0 were tested against a simulated one that follows the formats in Linksys's own published app, including lost connections and refused changes.
+
 - The 331 devices added in 1.2.0, as physical devices. Checked were that each is found by name, has the right type, and gets steps that fit.
 - The makers' own setup pages and apps. Menu names can differ.
 - How well the R8000's own radios work in each mode and with WPA3.

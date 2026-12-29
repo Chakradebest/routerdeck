@@ -8,6 +8,7 @@ import { run } from './platform/exec.ts';
 import { system } from './platform/index.ts';
 import { describeUpnp, identify, portOpen } from './inspect.ts';
 import { assertInspectable, isPrivateIPv4, normaliseMac, sameRouter } from './safety.ts';
+import { Linksys } from './linksys.ts';
 import { Managed } from './managed.ts';
 import type { Store } from './store.ts';
 import { Firmware, type ImageKind } from './firmware.ts';
@@ -24,8 +25,8 @@ export class Engine {
   private counter?: { alias: string; ts: number; rx: number; tx: number };
   private timers: NodeJS.Timeout[] = []; private stopTraffic?: () => void; private outage = 0;
   private busy = new Set<string>();
-  private store: Store; readonly startedAt = Date.now(); readonly managed: Managed; readonly firmware: Firmware; doorScan?: { done: number; total: number };
-  constructor(store: Store, dataDir = '.', bundleDir?: string) { this.store = store; this.firmware = new Firmware(dataDir, bundleDir); this.managed = new Managed(store, (ip, id) => this.guard(ip, id)); }
+  private store: Store; readonly startedAt = Date.now(); readonly managed: Managed; readonly linksys: Linksys; readonly firmware: Firmware; doorScan?: { done: number; total: number };
+  constructor(store: Store, dataDir = '.', bundleDir?: string) { this.store = store; this.firmware = new Firmware(dataDir, bundleDir); this.managed = new Managed(store, (ip, id) => this.guard(ip, id)); this.linksys = new Linksys(store, (ip, id) => this.guard(ip, id)); }
 
   start() {
     this.firmware.checkNpcap();
@@ -36,6 +37,7 @@ export class Engine {
     every(30_000, () => this.refreshNetwork());
     every(60_000, () => this.refreshWifi());
     every(20_000, () => this.managed.refreshAll());
+    every(60_000, () => this.linksys.refreshAll());
     every(10 * 60_000, () => this.refreshDns());
     every(6 * HOUR, async () => this.store.prune(30));
     this.stopTraffic = collect.watchTraffic((a, rx, tx) => this.onCounter(a, rx, tx));
@@ -250,7 +252,7 @@ export class Engine {
       bands: bands.map((b) => analyseBand(b, this.aps, this.wifi, own)), dns: this.dns, rate: this.rate, devices: this.devices(), upnpScanned: this.upnp !== undefined,
       findings: securityFindings({ wifi: this.wifi, aps: this.aps, network: this.network, dns: this.dns, upnpGateways: this.upnp }),
       stability: { gateway: summarise('Router', this.store.pings('gateway', since)), internet: summarise('Internet', this.store.pings('internet', since)) },
-      fleet: this.store.fleet().map((d) => { const m = modelInfo(d.model)!; return { ...d, managed: this.managed.view(d.id), verdict: m.verdict(d.revision), revisions: m.revisions, labelHint: m.labelHint, guided: m.guided, kind: m.kind, control: m.managed, brand: m.brand }; }),
+      fleet: this.store.fleet().map((d) => { const m = modelInfo(d.model)!; return { ...d, managed: this.managed.view(d.id), linksys: this.linksys.view(d.id), verdict: m.verdict(d.revision), revisions: m.revisions, labelHint: m.labelHint, guided: m.guided, kind: m.kind, control: m.managed, brand: m.brand }; }),
       suggestions: this.suggestions(),
       notices: this.store.notices(), backups: this.store.backups(), audit: this.store.audits(), protectedMacs: this.protectedMacs(), scanning: this.busy.has('scan'),
       ports: this.ports, internetVia: this.internetVia, onMain: this.onMain, pending: this.managed.pending, changes: this.store.changes(), options: Managed.options, milestones: this.store.milestones(), firmware: { ...this.firmware.state(), checks: this.firmwareChecks() },

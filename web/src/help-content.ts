@@ -10,7 +10,7 @@ export const GUIDES: Guide[] = [
   { id: 'stock', title: 'Go back to Netgear\'s firmware', when: 'R8000 only', to: 'routers', button: 'My equipment', steps: ['Open the R8000 and then Details and backups.', 'Choose Put Netgear\'s firmware back and follow the steps.', 'This also works when the router no longer starts properly.'] },
 ];
 export const PROBLEMS: { id: string; title: string; text: string }[] = [
-  { id: 'signin', title: 'I forgot the router\'s password', text: 'Hold its Reset button for about 10 seconds while it is on. This erases its settings. Then open the router here, choose Details, press "I reset or replaced it", and sign in with an empty password.' },
+  { id: 'signin', title: 'I forgot the router\'s password', text: 'Hold its Reset button for about 10 seconds while it is on. This erases its settings. Then open the router here, choose Details and press "I reset or replaced it". With OpenWrt, sign in with an empty password. With Linksys firmware, finish its first setup on the Linksys page, then sign in here with the password you chose.' },
   { id: 'lost', title: 'The router stopped answering', text: 'Wait two minutes: after a change it goes back by itself. Then check the cable and power. Still nothing? Switch it off and on.' },
   { id: 'offline', title: 'My computer lost internet after plugging in a router', text: 'Pull the cable out. Then open Find a router by cable and press "Do it for me" at step 1.' },
   { id: 'notfound', title: 'My router is not found', text: 'Use a numbered port on the router, not Internet or WAN. Give it two minutes after switching on. Then try holding Reset for 10 seconds.' },

@@ -38,6 +38,8 @@ Base address `http://127.0.0.1:<port>/api`, with a port chosen at each start. Fo
 | POST `/notices/read` | Mark notifications read |
 | POST `/shutdown` | Stop the app |
 
+`POST /fleet/:id/linksys` takes `{ kind: "wifi" | "guest" | "restart" | "restore" | "refresh" }` with the new values, for routers with Linksys firmware.
+
 Fleet ids are created with POST `/fleet`. Models are the five guided ones, `other`, or a catalogue key from `/catalog`.
 
 Change kinds: `dns-filter`, `filters`, `block-sites`, `shield`, `wifi`, `guest`, `mode`, `vpn`, `close-wan`, `disable-rule`, `upnp-off`. Only `/change/apply`, `/password`, `/allowed` and `/firmware/flash` change a router.

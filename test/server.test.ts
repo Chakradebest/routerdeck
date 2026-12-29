@@ -124,7 +124,9 @@ test('charts keep peaks and count lost replies in every bucket', () => {
   assert.ok(c.every((r) => r.ms !== null));
 });
 
-test('no code path signs in to original firmware', () => {
-  const src = readdirSync('server', { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts')).map((f) => readFileSync(`server/${f}`, 'utf8')).join('\n');
+test('only the Linksys module signs in to original firmware, and it can only change what it shows', () => {
+  const set = [...new Set(readFileSync('server/linksys.ts', 'utf8').match(/'[a-z]+\/(?!Get|GetDevices)[A-Z]\w+'/g))].sort();
+  assert.deepEqual(set, ["'core/Reboot'", "'core/SetAdminPassword'", "'core/SetAdminPassword2'", "'guestnetwork/SetGuestRadioSettings'", "'wirelessap/SetRadioSettings'"]);
+  const src = readdirSync('server', { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts') && f !== 'linksys.ts').map((f) => readFileSync(`server/${f}`, 'utf8')).join('\n');
   assert.doesNotMatch(src, /\bauthorization\b|x-jnap-authorization|jnap\/[a-z/]*Set[A-Z]|\/apply\.cgi/i);
 });

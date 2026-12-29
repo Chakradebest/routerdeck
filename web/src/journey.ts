@@ -3,18 +3,21 @@ import type { AppState } from './api.ts';
 export type Fleet = AppState['fleet'][number];
 export type StepId = 'found' | 'version' | 'firmware' | 'signin' | 'password' | 'wifi' | 'protect' | 'use';
 export interface Step { id: StepId; title: string; done: boolean }
-export const runsOpenWrt = (f: Fleet) => Boolean(f.managed || f.mac || /openwrt|luci/i.test(f.detected?.model ?? ''));
+/** Linksys firmware that this app can control as it is. */
+export const speaksLinksys = (f: Fleet) => Boolean(f.linksys) || (f.detected?.method ?? '').startsWith('Linksys JNAP');
+export const runsOpenWrt = (f: Fleet) => !speaksLinksys(f) && Boolean(f.managed || f.mac || /openwrt|luci/i.test(f.detected?.model ?? ''));
 
 /** An address alone proves nothing. The router has to have said something. */
 export const answers = (f: Fleet) => runsOpenWrt(f) || Boolean(f.detected?.model) || Object.values(f.detected?.ports ?? {}).some(Boolean);
 
 /** Only a router with its own page is worth finding by cable. Switches, repeaters and app-managed systems are used where they are. */
-export const byCable = (f: Fleet) => runsOpenWrt(f) || (f.kind === 'router' && f.control !== 'app');
+export const byCable = (f: Fleet) => runsOpenWrt(f) || speaksLinksys(f) || (f.kind === 'router' && f.control !== 'app');
 
 /** The whole system in one place: every router has a short list of steps, and only the first open one is shown. */
 export function journey(f: Fleet): Step[] {
   const m = f.managed, open = runsOpenWrt(f), known = f.revisions.length === 0 || f.revision !== '';
   const steps: Step[] = [{ id: 'found', title: 'Connect it', done: f.ip !== '' && answers(f) }, { id: 'version', title: 'Check its version', done: known || open }];
+  if (speaksLinksys(f)) return [steps[0]!, { id: 'signin', title: 'Sign in', done: f.linksys !== undefined }];
   if (!byCable(f)) return [...(f.revisions.length ? [steps[1]!] : []), { id: 'use', title: 'Use it', done: f.ready }];
   if (f.model !== 'r8000' && !open) return [...steps, { id: 'use', title: 'Choose what to do with it', done: f.ready }];
   return [...steps, { id: 'firmware', title: 'Install OpenWrt', done: open }, { id: 'signin', title: 'Sign in', done: m !== undefined }, { id: 'password', title: 'Set a password', done: m !== undefined && !m.noPassword },

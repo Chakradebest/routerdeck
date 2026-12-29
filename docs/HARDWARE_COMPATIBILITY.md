@@ -20,7 +20,7 @@ The OpenWrt wiki pages sit behind a bot check and were not read directly. OpenWr
 
 ## Linksys EA6900
 
-- **v1.x, confirmed:** OpenWrt support was [merged on 3 December 2026](https://github.com/openwrt/openwrt/commit/5d7eac1ff646008b48272444ec7ba2ff53d7e681). It exists in snapshots only. Wi-Fi does not work. It was tested on one unit with a replaced bootloader, and units with the stock bootloader are stated as untested.
+- **v1.x, confirmed:** OpenWrt support was [merged on 3 December 2026](https://github.com/openwrt/openwrt/commit/5d7eac1ff646008b48272444ec7ba2ff53d7e681). It exists in snapshots only, without Wi-Fi. The experimental driver [b43-next](https://github.com/aleferri/b43-next) [runs both radios](https://github.com/egc112/Broadcom/tree/main/linksys-ea6900) in custom builds. It was tested on one unit with a replaced bootloader, and units with the stock bootloader are stated as untested.
 - **v1.x, confirmed:** FreshTomato lists v1 and v1.1, with a warning about a 32 KB NVRAM bug in the bootloader.
 - **v1.x, reported:** the stock bootloader keeps two firmware slots and swaps after three failed boots. Recent Linksys firmware must be rolled back before third-party images are accepted ([DD-WRT wiki](https://www.dd-wrt.com/wiki/index.php/Linksys_EA6900)).
 - **v2:** MediaTek hardware. No verified third-party firmware found.

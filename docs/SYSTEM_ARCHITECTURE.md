@@ -63,4 +63,6 @@ Solid lines are built. Dotted lines are planned.
 
 ## Firmware without a rollback timer
 
-FreshTomato and original firmware have no equivalent, so RouterDeck does not change them.
+FreshTomato has no equivalent, so RouterDeck does not change it.
+
+Linksys firmware has none either. `server/linksys.ts` therefore keeps the earlier settings in memory, sends one change, reads the router until it shows the change, and offers to put the old settings back. It can change Wi-Fi, the guest network and the router password, and restart the router. A test limits it to these actions. Other original firmware is never signed in to.
