@@ -43,6 +43,16 @@ export function assertInspectable(ip: string, c: GuardContext): string {
   return mac;
 }
 
+type Found = { ip: string; over: 'cable' | 'wifi'; address: string } | { reason: 'cable' | 'address' | 'router' };
+/** Where a spare router is: on the cable, or else the one whose Wi-Fi this computer has joined. A protected router is never a candidate. */
+export function whereIsSpare(port: { address: string; gateway: string; neighbours: { ip: string }[] } | undefined, wifi: { gateway: string; gatewayMac?: string; ipv4: string } | undefined, protectedMacs: string[]): Found {
+  const ip = port && (port.gateway || port.neighbours.find((n) => isPrivateIPv4(n.ip))?.ip);
+  if (ip) return { ip, over: 'cable', address: port.address };
+  if (wifi?.gatewayMac && protectedMacs.length > 0 && !protectedMacs.some((p) => sameRouter(p, wifi.gatewayMac!))) return { ip: wifi.gateway, over: 'wifi', address: wifi.ipv4 };
+  if (!port) return { reason: 'cable' };
+  return { reason: port.address === '' || port.address.startsWith('169.254.') ? 'address' : 'router' };
+}
+
 /** Host names and IPv4 addresses only. A leading dash is refused so it can never be read as an option. */
 export function assertHost(host: string): string {
   const h = host.trim();

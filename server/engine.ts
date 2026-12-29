@@ -7,7 +7,7 @@ import { catalogInfo, guessModel, modelInfo, OPENWRT_REVIEWED } from './catalog.
 import { run } from './platform/exec.ts';
 import { system } from './platform/index.ts';
 import { describeUpnp, identify, portOpen } from './inspect.ts';
-import { assertInspectable, isPrivateIPv4, normaliseMac, sameRouter } from './safety.ts';
+import { assertInspectable, isPrivateIPv4, normaliseMac, sameRouter, whereIsSpare } from './safety.ts';
 import { Linksys } from './linksys.ts';
 import { Managed } from './managed.ts';
 import type { Store } from './store.ts';
@@ -158,13 +158,13 @@ export class Engine {
   async discover() {
     const v = await collect.networkInfo(this.protectedMacs()), port = v.ports.find((p) => p.connected);
     this.ports = v.ports; this.internetVia = v.internetVia; this.onMain = v.onMain;
-    if (!port) return { found: false as const, reason: 'cable' as const };
-    const ip = port.gateway || port.neighbours.find((n) => isPrivateIPv4(n.ip))?.ip;
-    if (!ip) return { found: false as const, reason: port.address === '' || port.address.startsWith('169.254.') ? 'address' as const : 'router' as const };
+    const where = whereIsSpare(port, v.info, this.protectedMacs());
+    if ('reason' in where) return { found: false as const, reason: where.reason };
+    const ip = where.ip;
     // The owner states in the setup that this is a spare router. Protected routers are still refused.
     const mac = assertInspectable(ip, { neighbours: v.neighbours, gateways: v.gateways, protectedMacs: this.protectedMacs(), spare: true });
     let detected = (await portOpen(ip, 80)) ? await identify(`http://${ip}`) : undefined;
-    if (!detected) for (const h of await collect.ssdpSearch(2500, port.address)) if (h.ip === ip) { const d = await describeUpnp(ip, h.location); if (d) { detected = { ...d, at: Date.now() }; break; } }
+    if (!detected) for (const h of await collect.ssdpSearch(2500, where.address)) if (h.ip === ip) { const d = await describeUpnp(ip, h.location); if (d) { detected = { ...d, at: Date.now() }; break; } }
     const openwrt = /openwrt|luci/i.test(detected?.model ?? ''), known = this.store.fleet().find((f) => f.mac === mac || (f.ip === ip && detected?.model && modelInfo(f.model)!.guided && modelInfo(f.model)!.matches(detected.model)));
     return { found: true as const, ip, detected, openwrt, existing: known?.id, suggestion: detected?.model ? guessModel(detected.model) : undefined };
   }

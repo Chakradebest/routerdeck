@@ -3,6 +3,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, beforeEach, test } from 'node:test';
 import { Linksys, plan } from '../server/linksys.ts';
+import { whereIsSpare } from '../server/safety.ts';
 import { Store } from '../server/store.ts';
 import { journey, runsOpenWrt } from '../web/src/journey.ts';
 
@@ -100,4 +101,13 @@ test('a router with Linksys firmware goes straight to signing in', () => {
   assert.equal(runsOpenWrt(f), false);
   assert.deepEqual(journey(f).map((x) => [x.id, x.done]), [['found', true], ['signin', false]]);
   assert.ok(journey({ ...f, linksys: {} }).every((x) => x.done));
+});
+test('a spare router is found on the cable first, then through its Wi-Fi, and a protected one never', () => {
+  const main = '02:00:00:00:00:50', wifi = { gateway: '192.168.1.1', gatewayMac: '06:11:22:33:44:55', ipv4: '192.168.1.101' }, dead = { address: '', gateway: '', neighbours: [] };
+  assert.deepEqual(whereIsSpare({ address: '192.168.77.5', gateway: '192.168.77.1', neighbours: [] }, wifi, [main]), { ip: '192.168.77.1', over: 'cable', address: '192.168.77.5' });
+  assert.deepEqual(whereIsSpare(dead, wifi, [main]), { ip: '192.168.1.1', over: 'wifi', address: '192.168.1.101' });
+  assert.deepEqual(whereIsSpare(undefined, wifi, [main]), { ip: '192.168.1.1', over: 'wifi', address: '192.168.1.101' });
+  assert.deepEqual(whereIsSpare(dead, { ...wifi, gatewayMac: main }, [main]), { reason: 'address' });
+  assert.deepEqual(whereIsSpare(undefined, { ...wifi, gatewayMac: '02:00:00:00:00:52' }, [main]), { reason: 'cable' }, 'a radio of the main router');
+  assert.deepEqual(whereIsSpare(undefined, wifi, []), { reason: 'cable' }, 'nothing before the main router is known');
 });
