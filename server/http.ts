@@ -153,6 +153,7 @@ export function createApp({ store, engine, token, port, webRoot, onShutdown, onP
         if (b.kind === 'refresh') { await engine.linksys.refresh(id); return send({ message: 'Refreshed.' }); }
         if (b.kind === 'wifi') return send(await engine.linksys.change(id, { kind: 'wifi', radio: text(b.radio, 40), on, ssid, password, security: text(b.security, 40), channel: Number.isInteger(b.channel) ? b.channel as number : 0 }));
         if (b.kind === 'guest') return send(await engine.linksys.change(id, { kind: 'guest', on, ssid, password }));
+        if (b.kind === 'extend' && isPrivateIPv4(text(b.ip, 15)) && await collect.ping(text(b.ip, 15)) !== null) throw new HttpError(400, 'Something already answers at this address. Choose another one.');
         if (b.kind === 'extend') return send(await engine.linksys.change(id, { kind: 'extend', ip: text(b.ip, 15) }));
         if (b.kind === 'restart' || b.kind === 'restore') return send(await engine.linksys.change(id, { kind: b.kind }));
         throw new HttpError(400, 'Unknown change.');
